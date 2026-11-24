@@ -1,0 +1,3 @@
+# Use Full-Stack Next.js Route Handlers with a Client-Only Phaser 3 Bridge
+
+Instead of Phaser's default static-export Next.js template (`output: 'export'`, which disables server routes) or rendering dense text inside WebGL, we run full-stack Next.js 15 with `/api/*` Route Handlers alongside a client-only Phaser 3 `<PhaserGame>` + `EventBus` bridge. Phaser owns the interactive 2D Hangman stage (Word blanks, pill keyboard, and a swap-ready `CharacterDisplay` interface starting with a stick figure), while React renders crisp HTML/CSS surfaces for Player selection, the Scoreboard, side-by-side Pseudocode, and the Database X-Ray—allowing a single `npm run dev` locally and seamless deployment to Vercel later.

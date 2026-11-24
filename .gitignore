@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+
+# BEGIN matt-pocock-skills
+# Local Matt Pocock scratch tickets/specs/research
+/.scratch/
+# END matt-pocock-skills

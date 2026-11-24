@@ -1,0 +1,3 @@
+# Use Portable PostgreSQL (`DATABASE_URL`) and Explicit SQL Across Docker and Supabase
+
+Although a browser Hangman game could store state in `localStorage` or hide queries behind an ORM, we run a single portable PostgreSQL data layer driven by `DATABASE_URL` and explicit parameterized SQL (`pg`). Locally, `docker compose` runs PostgreSQL and `pgweb` so a fourth grader can browse tables and watch live SQL queries in the in-app Database X-Ray; in production on Vercel, the exact same Next.js Route Handlers and SQL schema connect directly to Supabase PostgreSQL without rewriting queries or application logic.
