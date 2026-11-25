@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { ensureDatabaseReady } from "@/server/db/init";
 import { ValidationError } from "@/server/players";
 import { submitGuess } from "@/server/rounds";
 
@@ -7,7 +6,6 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ roundId: string }> }
 ): Promise<NextResponse> {
-  await ensureDatabaseReady();
   try {
     const { roundId } = await context.params;
     const body = await request.json().catch(() => ({}));

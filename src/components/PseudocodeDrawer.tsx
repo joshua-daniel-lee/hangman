@@ -16,7 +16,6 @@ export function PseudocodeDrawer({ activeRecipeId }: PseudocodeDrawerProps) {
   const tabRefs = useRef<Map<PseudocodeRecipeId, HTMLButtonElement>>(new Map());
   const headingId = useId();
 
-  // Auto-jump and highlight whenever gameplay triggers a recipe!
   useEffect(() => {
     setSelectedId(activeRecipeId);
     const btn = tabRefs.current.get(activeRecipeId);
@@ -108,7 +107,6 @@ export function PseudocodeDrawer({ activeRecipeId }: PseudocodeDrawerProps) {
             aria-labelledby={`pseudo-tab-${recipe.id}`}
             hidden={!isSelected}
           >
-            {/* Child wrapper holds spacing so hidden panels never render empty strips */}
             <div style={{ paddingBlockStart: "16px" }}>
               <div
                 style={{
@@ -124,9 +122,7 @@ export function PseudocodeDrawer({ activeRecipeId }: PseudocodeDrawerProps) {
                   {recipe.title}
                 </h3>
                 {recipe.id === activeRecipeId ? (
-                  <span className="badge-pill badge-pink-soft">
-                    Just Ran!
-                  </span>
+                  <span className="badge-pill badge-pink-soft">Just Ran!</span>
                 ) : null}
               </div>
 
@@ -141,43 +137,53 @@ export function PseudocodeDrawer({ activeRecipeId }: PseudocodeDrawerProps) {
                 <code>{recipe.companionFilePath}</code>)
               </p>
 
-              <figure style={{ margin: "0 0 14px" }}>
-                <figcaption
-                  id={pseudoCaptionId}
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    letterSpacing: "0.8px",
-                    textTransform: "uppercase",
-                    color: "var(--brand-pink)",
-                    marginBlockEnd: "6px",
-                  }}
-                >
-                  Plain-English Pseudocode
-                </figcaption>
-                <pre role="region" aria-labelledby={pseudoCaptionId} tabIndex={0}>
-                  <code>{recipe.pseudocode}</code>
-                </pre>
-              </figure>
+              <div className="pseudocode-side-by-side">
+                <figure style={{ margin: 0 }}>
+                  <figcaption
+                    id={pseudoCaptionId}
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      letterSpacing: "0.8px",
+                      textTransform: "uppercase",
+                      color: "var(--brand-pink)",
+                      marginBlockEnd: "6px",
+                    }}
+                  >
+                    Plain-English Pseudocode
+                  </figcaption>
+                  <pre
+                    role="region"
+                    aria-labelledby={pseudoCaptionId}
+                    tabIndex={0}
+                  >
+                    <code>{recipe.pseudocode}</code>
+                  </pre>
+                </figure>
 
-              <figure style={{ margin: 0 }}>
-                <figcaption
-                  id={realCaptionId}
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    letterSpacing: "0.8px",
-                    textTransform: "uppercase",
-                    color: "#7dd3fc",
-                    marginBlockEnd: "6px",
-                  }}
-                >
-                  Real TypeScript &amp; SQL ({recipe.sourceModuleHint})
-                </figcaption>
-                <pre role="region" aria-labelledby={realCaptionId} tabIndex={0}>
-                  <code>{recipe.realCode}</code>
-                </pre>
-              </figure>
+                <figure style={{ margin: 0 }}>
+                  <figcaption
+                    id={realCaptionId}
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      letterSpacing: "0.8px",
+                      textTransform: "uppercase",
+                      color: "var(--brand-teal-soft)",
+                      marginBlockEnd: "6px",
+                    }}
+                  >
+                    Real TypeScript &amp; SQL ({recipe.sourceModuleHint})
+                  </figcaption>
+                  <pre
+                    role="region"
+                    aria-labelledby={realCaptionId}
+                    tabIndex={0}
+                  >
+                    <code>{recipe.realCode}</code>
+                  </pre>
+                </figure>
+              </div>
             </div>
           </div>
         );

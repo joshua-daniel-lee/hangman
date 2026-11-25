@@ -11,7 +11,7 @@
   --brand-teal-mid: #004d5a;
   --brand-teal-soft: #e0f7fa;
 
-  /* Category Accents */
+  /* Category Accents — strictly for Word Category tags */
   --accent-purple: #6e2cf2;
   --accent-orange: #e05d10;
   --accent-pink: #d82b6c;
@@ -84,7 +84,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Visually hidden utility (accessible to screen readers; reveals skip links on focus) */
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important;
   clip-path: inset(50%) !important;
@@ -110,7 +109,6 @@ body {
   text-decoration: none;
 }
 
-/* Focus indicator — high contrast outline with offset */
 :where(a:any-link, button, input, select, textarea, pre, [tabindex="0"]):focus-visible {
   outline: 3px solid var(--brand-pink-dark);
   outline-offset: 3px;
@@ -129,7 +127,7 @@ body {
 .container-inner {
   max-inline-size: 1280px;
   margin-inline: auto;
-  padding-inline: 24px;
+  padding-inline: 32px;
 }
 
 .top-nav-bar {
@@ -228,7 +226,7 @@ body {
   background: var(--brand-teal-mid);
 }
 
-/* Badges */
+/* Badges & Code Chips */
 .badge-pill {
   display: inline-flex;
   align-items: center;
@@ -250,14 +248,15 @@ body {
   color: var(--brand-pink-dark);
 }
 
-.category-tag {
+.code-chip {
   display: inline-block;
-  padding: 3px 10px;
-  border-radius: var(--rounded-xs);
-  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--rounded-sm);
+  background: var(--brand-teal-mid);
+  border: 1px solid var(--hairline-dark);
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 1px;
-  text-transform: uppercase;
   color: var(--on-dark);
 }
 
@@ -339,17 +338,41 @@ body {
   color: var(--on-dark);
 }
 
+/* Side-by-Side Pseudocode vs. Real Code */
+.pseudocode-side-by-side {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.pseudocode-side-by-side figure {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.pseudocode-side-by-side pre {
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .pseudocode-side-by-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Grid Layouts */
 .picker-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   gap: 24px;
   align-items: start;
 }
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.05fr);
   gap: 24px;
   align-items: start;
 }
@@ -363,9 +386,13 @@ body {
   .workspace-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .container-inner {
+    padding-inline: 20px;
+  }
 }
 
-/* Forms & Inputs (validate-input-after-interaction + forms guidance) */
+/* Forms & Inputs (44px height per DESIGN.md) */
 .form-field {
   display: flex;
   flex-direction: column;
@@ -393,8 +420,9 @@ body {
   background: var(--canvas);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--rounded-md);
-  padding: 10px 14px;
-  min-block-size: 46px;
+  padding: 8px 14px;
+  block-size: 44px;
+  min-block-size: 44px;
 }
 
 .text-input:focus {
@@ -425,7 +453,6 @@ body {
   display: block;
 }
 
-/* Player quick-select pills */
 .player-chip-list {
   display: flex;
   flex-wrap: wrap;
@@ -435,7 +462,7 @@ body {
   list-style: none;
 }
 
-/* Responsive Scoreboard Table (modern-web-guidance responsive-table) */
+/* Responsive Scoreboard Table */
 .table-wrapper {
   overflow: auto;
   max-inline-size: 100%;
@@ -486,13 +513,20 @@ body {
   font-weight: 600;
 }
 
+/* Featured row: soft strawberry blush + 2px solid #FF4D8D border */
 .scoreboard-table tr.row-featured th,
 .scoreboard-table tr.row-featured td {
   background: var(--surface-feature);
+  border-block-start: 2px solid var(--brand-pink);
+  border-block-end: 2px solid var(--brand-pink);
 }
 
 .scoreboard-table tr.row-featured th {
-  box-shadow: inset 4px 0 0 var(--brand-pink);
+  border-inline-start: 2px solid var(--brand-pink);
+}
+
+.scoreboard-table tr.row-featured td:last-child {
+  border-inline-end: 2px solid var(--brand-pink);
 }
 
 @container (width < 520px) {
@@ -514,6 +548,17 @@ body {
     border: 1px solid var(--hairline);
     border-radius: var(--rounded-md);
     overflow: hidden;
+  }
+
+  .scoreboard-table tr.row-featured {
+    border: 2px solid var(--brand-pink);
+  }
+
+  .scoreboard-table tr.row-featured th,
+  .scoreboard-table tr.row-featured td,
+  .scoreboard-table tr.row-featured td:last-child {
+    border: none;
+    border-block-end: 1px solid var(--hairline-soft);
   }
 
   .scoreboard-table tbody th {
@@ -539,7 +584,7 @@ body {
   }
 }
 
-/* Native Modal Dialog & Scroll Containment (modern-web-guidance dialog + prevent-page-scroll) */
+/* Native Modal Dialog & Scroll Containment */
 dialog:modal {
   overscroll-behavior: contain;
   border: 1px solid var(--hairline);
@@ -567,7 +612,7 @@ dialog::backdrop {
   padding: 28px;
 }
 
-/* Accessible Scrollable Single-Row Tablist (modern-web-guidance tabs) */
+/* Accessible Scrollable Single-Row Segmented Tablist (DESIGN.md: 2px border in brand-pink-dark) */
 .tablist-scroller {
   display: flex;
   overflow-x: auto;
@@ -600,10 +645,9 @@ dialog::backdrop {
   content: "";
   position: absolute;
   inset: auto 0 -2px;
-  border-block-end: 3px solid var(--brand-pink);
+  border-block-end: 2px solid var(--brand-pink-dark);
 }
 
-/* Footer */
 .site-footer {
   background: var(--brand-teal-deep);
   color: var(--on-dark-muted);

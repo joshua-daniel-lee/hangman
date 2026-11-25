@@ -3,23 +3,14 @@
 import { useId } from "react";
 import type { DatabaseXRayEntry } from "@/types/domain";
 
-const TABLE_BADGE_COLORS: Record<string, string> = {
-  players: "var(--accent-pink)",
-  words: "var(--accent-purple)",
-  rounds: "var(--accent-blue)",
-  guesses: "var(--accent-teal)",
-};
-
 interface DatabaseXRayDrawerProps {
   entries: DatabaseXRayEntry[];
   pgwebUrl?: string;
-  onClear?: () => void;
 }
 
 export function DatabaseXRayDrawer({
   entries,
   pgwebUrl,
-  onClear,
 }: DatabaseXRayDrawerProps) {
   const headingId = useId();
 
@@ -47,27 +38,16 @@ export function DatabaseXRayDrawer({
           </h2>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          {pgwebUrl ? (
-            <a
-              href={pgwebUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-pill btn-secondary-on-dark"
-            >
-              Inspect Tables in pgweb ↗
-            </a>
-          ) : null}
-          {entries.length > 0 && onClear ? (
-            <button
-              type="button"
-              className="btn-pill btn-secondary-on-dark"
-              onClick={onClear}
-            >
-              Clear Log
-            </button>
-          ) : null}
-        </div>
+        {pgwebUrl ? (
+          <a
+            href={pgwebUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-pill btn-secondary-on-dark"
+          >
+            Inspect Tables in pgweb ↗
+          </a>
+        ) : null}
       </div>
 
       <p
@@ -79,8 +59,8 @@ export function DatabaseXRayDrawer({
         }}
       >
         Every click runs real SQL against <code>players</code>, <code>words</code>,{" "}
-        <code>rounds</code>, and <code>guesses</code>. Secret Words stay masked while a
-        Round is in progress!
+        <code>rounds</code>, and <code>guesses</code>. Secret Words stay masked
+        while a Round is in progress!
       </p>
 
       {entries.length === 0 ? (
@@ -120,14 +100,7 @@ export function DatabaseXRayDrawer({
                   }}
                 >
                   {entry.tables.map((tbl) => (
-                    <span
-                      key={tbl}
-                      className="category-tag"
-                      style={{
-                        backgroundColor:
-                          TABLE_BADGE_COLORS[tbl] ?? "var(--accent-purple)",
-                      }}
-                    >
+                    <span key={tbl} className="code-chip">
                       {tbl}
                     </span>
                   ))}

@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
-import { ensureDatabaseReady } from "@/server/db/init";
 import { ValidationError } from "@/server/players";
 import { startOrResumeRound } from "@/server/rounds";
 
 export async function POST(request: Request): Promise<NextResponse> {
-  await ensureDatabaseReady();
   try {
     const body = await request.json().catch(() => ({}));
     const result = await startOrResumeRound(body?.playerId);

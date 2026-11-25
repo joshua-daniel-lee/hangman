@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import {
+  getCandidateWordError,
+  getCategoryNameError,
+} from "@/shared/validation";
 import type { Player } from "@/types/domain";
 
-const DEFAULT_CATEGORIES = [
+const STARTER_CATEGORIES = [
   "Animals",
   "Space",
   "Nature",
@@ -15,7 +19,6 @@ const DEFAULT_CATEGORIES = [
 interface AddWordDialogProps {
   open: boolean;
   activePlayer: Player | null;
-  categories?: string[];
   onClose: () => void;
   onSubmitWord: (payload: {
     word: string;
@@ -26,7 +29,6 @@ interface AddWordDialogProps {
 export function AddWordDialog({
   open,
   activePlayer,
-  categories = DEFAULT_CATEGORIES,
   onClose,
   onSubmitWord,
 }: AddWordDialogProps) {
@@ -49,7 +51,6 @@ export function AddWordDialog({
   const categoryErrorId = useId();
   const datalistId = useId();
 
-  // Sync imperative showModal() / close() with open prop
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -61,7 +62,6 @@ export function AddWordDialog({
     }
   }, [open]);
 
-  // Native close event + Safari fallback for closedby="any" light-dismiss
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -75,7 +75,6 @@ export function AddWordDialog({
 
     dialog.addEventListener("close", handleClose);
 
-    // Fallback for browsers where HTMLDialogElement.prototype.closedBy is not supported
     let cleanupFallback: (() => void) | undefined;
     if (!("closedBy" in HTMLDialogElement.prototype)) {
       let pressedOutside = false;
@@ -110,35 +109,10 @@ export function AddWordDialog({
     };
   }, [onClose]);
 
-  const validateWord = (value: string): string | null => {
-    const normalized = value.trim().toUpperCase();
-    if (normalized.length === 0) {
-      return "Please enter a Word between 5 and 10 letters long.";
-    }
-    if (!/^[A-Z]+$/.test(normalized)) {
-      return "Use letters A to Z only — no spaces, numbers, hyphens, or apostrophes!";
-    }
-    if (normalized.length < 5 || normalized.length > 10) {
-      return `Words must be 5 to 10 letters long (yours has ${normalized.length}).`;
-    }
-    return null;
-  };
-
-  const validateCategory = (value: string): string | null => {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) {
-      return "Please choose or type a Category.";
-    }
-    if (trimmed.length > 30) {
-      return "Category names must be 30 characters or fewer.";
-    }
-    return null;
-  };
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const wErr = validateWord(wordDraft);
-    const cErr = validateCategory(categoryDraft);
+    const wErr = getCandidateWordError(wordDraft);
+    const cErr = getCategoryNameError(categoryDraft);
     setWordError(wErr);
     setCategoryError(cErr);
 
@@ -170,10 +144,6 @@ export function AddWordDialog({
       setIsSaving(false);
     }
   };
-
-  const mergedCategories = Array.from(
-    new Set([...DEFAULT_CATEGORIES, ...categories])
-  );
 
   return (
     <dialog
@@ -216,8 +186,8 @@ export function AddWordDialog({
           <div className="form-field">
             <label htmlFor={wordId}>New Word (5–10 Letters) *</label>
             <span id={wordHintId} className="field-hint">
-              Letters A–Z only (no spaces, numbers, or symbols). Lowercase will auto-convert to
-              UPPERCASE.
+              Letters A–Z only (no spaces, numbers, or symbols). Lowercase will
+              auto-convert to UPPERCASE.
             </span>
             <input
               ref={wordInputRef}
@@ -245,7 +215,7 @@ export function AddWordDialog({
               }}
               onBlur={() => {
                 if (wordDraft.length > 0) {
-                  setWordError(validateWord(wordDraft));
+                  setWordError(getCandidateWordError(wordDraft));
                 }
               }}
             />
@@ -263,7 +233,8 @@ export function AddWordDialog({
           <div className="form-field">
             <label htmlFor={categoryId}>Category *</label>
             <span id={categoryHintId} className="field-hint">
-              Shown as a colorful clue badge during the Round (for example: Space, Animals, Food).
+              Shown as a colorful clue badge during the Round (for example:
+              Space, Animals, Food).
             </span>
             <input
               ref={categoryInputRef}
@@ -272,7 +243,6 @@ export function AddWordDialog({
               type="text"
               list={datalistId}
               required
-              maxLength={30}
               className={`text-input${categoryError ? " user-invalid-fallback" : ""}`}
               value={categoryDraft}
               aria-invalid={categoryError ? "true" : "false"}
@@ -287,12 +257,12 @@ export function AddWordDialog({
               }}
               onBlur={() => {
                 if (categoryDraft.length > 0) {
-                  setCategoryError(validateCategory(categoryDraft));
+                  setCategoryError(getCategoryNameError(categoryDraft));
                 }
               }}
             />
             <datalist id={datalistId}>
-              {mergedCategories.map((cat) => (
+              {STARTER_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat} />
               ))}
             </datalist>

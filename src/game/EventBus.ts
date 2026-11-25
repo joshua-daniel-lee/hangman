@@ -6,6 +6,7 @@ export interface HangmanEventMap {
   "letter-guess-requested": { letter: string };
   "duplicate-letter-pressed": { letter: string };
   "gallows-miss-animated": { wrongGuesses: number };
+  "next-round-requested": Record<string, never>;
 }
 
 type Listener<T> = (payload: T) => void;

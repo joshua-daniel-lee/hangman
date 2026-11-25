@@ -1,3 +1,5 @@
+import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
+
 export type RoundStatus = "in_progress" | "won" | "lost";
 
 export interface DatabaseXRayEntry {
@@ -8,6 +10,11 @@ export interface DatabaseXRayEntry {
   sql: string;
   params: Array<string | number | boolean | null>;
   rowCount: number;
+}
+
+export interface TelemetryEnvelope {
+  xrayEntries: DatabaseXRayEntry[];
+  activeRecipeId: PseudocodeRecipeId;
 }
 
 export interface Player {

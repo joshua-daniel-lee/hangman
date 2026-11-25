@@ -4,6 +4,9 @@ import { EventBus } from "../EventBus";
 import type { CharacterDisplay } from "../character/CharacterDisplay";
 import { StickFigureDisplay } from "../character/StickFigureDisplay";
 
+const UI_FONT =
+  '"Euclid Circular A", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
 const CATEGORY_COLORS: Record<string, number> = {
   Animals: 0x6e2cf2,
   Space: 0x0284c7,
@@ -30,6 +33,7 @@ export class RoundScene extends Phaser.Scene {
   private categoryGroup?: Phaser.GameObjects.Container;
   private slotsGroup?: Phaser.GameObjects.Container;
   private statusBanner?: Phaser.GameObjects.Text;
+  private nextRoundCta?: Phaser.GameObjects.Container;
   private missesBadgeText?: Phaser.GameObjects.Text;
   private keyButtons = new Map<string, KeyButtonVisual>();
   private unsubscribeRound?: () => void;
@@ -44,7 +48,7 @@ export class RoundScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor("#ffffff");
 
-    // Subtle divider between Gallows stage (left) and Word puzzle (right)
+    // Subtle divider between Gallows stage (left) and secret Word slots (right)
     const stageFrame = this.add.graphics();
     stageFrame.fillStyle(0xf9fbfa, 1);
     stageFrame.fillRoundedRect(20, 20, 235, 290, 12);
@@ -55,22 +59,22 @@ export class RoundScene extends Phaser.Scene {
 
     this.missesBadgeText = this.add
       .text(138, 292, "6 of 6 chances left", {
-        fontFamily: '"Plus Jakarta Sans", -apple-system, sans-serif',
+        fontFamily: UI_FONT,
         fontSize: "13px",
         fontStyle: "600",
         color: "#3d4f58",
       })
       .setOrigin(0.5, 0.5);
 
-    this.categoryGroup = this.add.container(284, 34);
-    this.slotsGroup = this.add.container(284, 145);
+    this.categoryGroup = this.add.container(284, 30);
+    this.slotsGroup = this.add.container(284, 122);
 
     this.statusBanner = this.add.text(
       284,
-      235,
+      208,
       "Click a pill button below or press A–Z on your keyboard!",
       {
-        fontFamily: '"Plus Jakarta Sans", -apple-system, sans-serif',
+        fontFamily: UI_FONT,
         fontSize: "15px",
         fontStyle: "500",
         color: "#3d4f58",
@@ -78,6 +82,7 @@ export class RoundScene extends Phaser.Scene {
       }
     );
 
+    this.buildNextRoundButton();
     this.buildKeyboard();
 
     this.unsubscribeRound = EventBus.on("round-state-updated", (round) => {
@@ -123,6 +128,48 @@ export class RoundScene extends Phaser.Scene {
     EventBus.emit("current-scene-ready", this);
   }
 
+  private buildNextRoundButton(): void {
+    const btnWidth = 210;
+    const btnHeight = 42;
+    const container = this.add.container(284 + btnWidth / 2, 282);
+    const bg = this.add.graphics();
+    const text = this.add
+      .text(0, 0, "Play Next Round →", {
+        fontFamily: UI_FONT,
+        fontSize: "14px",
+        fontStyle: "600",
+        color: "#001e2b",
+      })
+      .setOrigin(0.5, 0.5);
+
+    const paint = (pressed: boolean) => {
+      bg.clear();
+      bg.fillStyle(pressed ? 0xd82b6c : 0xff4d8d, 1);
+      bg.fillRoundedRect(
+        -btnWidth / 2,
+        -btnHeight / 2,
+        btnWidth,
+        btnHeight,
+        btnHeight / 2
+      );
+      text.setColor(pressed ? "#ffffff" : "#001e2b");
+    };
+    paint(false);
+
+    container.add([bg, text]);
+    container.setSize(btnWidth, btnHeight);
+    container.setInteractive({ useHandCursor: true });
+    container.on("pointerdown", () => paint(true));
+    container.on("pointerout", () => paint(false));
+    container.on("pointerup", () => {
+      paint(false);
+      EventBus.emit("next-round-requested", {});
+    });
+
+    container.setVisible(false);
+    this.nextRoundCta = container;
+  }
+
   private cleanupListeners(): void {
     this.unsubscribeRound?.();
     this.unsubscribeDuplicate?.();
@@ -154,7 +201,7 @@ export class RoundScene extends Phaser.Scene {
         const bg = this.add.graphics();
         const label = this.add
           .text(0, 0, letter, {
-            fontFamily: '"Plus Jakarta Sans", -apple-system, sans-serif',
+            fontFamily: UI_FONT,
             fontSize: "15px",
             fontStyle: "600",
             color: "#001e2b",
@@ -220,7 +267,7 @@ export class RoundScene extends Phaser.Scene {
     state: "default" | "pressed" | "hit" | "miss" | "disabled"
   ): void {
     const { bg, label, width, height } = visual;
-    const radius = height / 2; // {rounded.full} pill!
+    const radius = height / 2;
     bg.clear();
 
     if (state === "pressed") {
@@ -257,7 +304,6 @@ export class RoundScene extends Phaser.Scene {
       return;
     }
 
-    // Default outlined pill
     bg.fillStyle(0xffffff, 1);
     bg.fillRoundedRect(-width / 2, -height / 2, width, height, radius);
     bg.lineStyle(1.5, 0x889397, 1);
@@ -305,6 +351,7 @@ export class RoundScene extends Phaser.Scene {
       this.characterDisplay.reset();
       this.categoryGroup?.removeAll(true);
       this.slotsGroup?.removeAll(true);
+      this.nextRoundCta?.setVisible(false);
       this.statusBanner?.setText("Loading your Round...");
       for (const visual of this.keyButtons.values()) {
         this.paintKeyState(visual, "disabled");
@@ -315,9 +362,18 @@ export class RoundScene extends Phaser.Scene {
     if (round.status === "won") {
       this.characterDisplay.setWrongGuesses(round.wrongGuesses);
       this.characterDisplay.playWin();
+      this.nextRoundCta?.setVisible(true);
     } else if (round.status === "lost") {
-      this.characterDisplay.playLoss();
+      // Only show full 6-part dizzy reaction if all 6 misses were reached;
+      // if ended early via Reveal Word, show actual missed count!
+      if (round.wrongGuesses >= round.maxWrongGuesses) {
+        this.characterDisplay.playLoss();
+      } else {
+        this.characterDisplay.setWrongGuesses(round.wrongGuesses);
+      }
+      this.nextRoundCta?.setVisible(true);
     } else {
+      this.nextRoundCta?.setVisible(false);
       this.characterDisplay.setWrongGuesses(round.wrongGuesses);
       if (previousId === round.id && round.wrongGuesses > previousWrong) {
         EventBus.emit("gallows-miss-animated", {
@@ -348,7 +404,7 @@ export class RoundScene extends Phaser.Scene {
     const upperLabel = `CATEGORY: ${round.category.toUpperCase()}  ·  ${round.letterCount} LETTERS`;
 
     const text = this.add.text(10, 6, upperLabel, {
-      fontFamily: '"Plus Jakarta Sans", -apple-system, sans-serif',
+      fontFamily: UI_FONT,
       fontSize: "11px",
       fontStyle: "700",
       color: "#ffffff",
@@ -380,7 +436,8 @@ export class RoundScene extends Phaser.Scene {
       const x = i * (slotWidth + gap);
       const revealed = round.maskedLetters[i];
       const fallbackChar = fullChars ? fullChars[i] : "";
-      const displayChar = revealed ?? (round.status !== "in_progress" ? fallbackChar : "");
+      const displayChar =
+        revealed ?? (round.status !== "in_progress" ? fallbackChar : "");
       const wasUnrevealedOnLoss = !revealed && round.status === "lost";
 
       const box = this.add.graphics();
@@ -399,7 +456,7 @@ export class RoundScene extends Phaser.Scene {
 
       const charText = this.add
         .text(x + slotWidth / 2, slotHeight / 2, displayChar, {
-          fontFamily: '"Plus Jakarta Sans", -apple-system, sans-serif',
+          fontFamily: UI_FONT,
           fontSize: count >= 9 ? "24px" : "28px",
           fontStyle: "700",
           color: wasUnrevealedOnLoss ? "#c21e5c" : "#001e2b",

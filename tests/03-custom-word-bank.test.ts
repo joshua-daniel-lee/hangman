@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { POST as postPlayer } from "@/app/api/players/route";
 import { POST as postRound } from "@/app/api/rounds/route";
 import { POST as postReveal } from "@/app/api/rounds/[roundId]/reveal/route";
-import { GET as getWords, POST as postWord } from "@/app/api/words/route";
+import { POST as postWord } from "@/app/api/words/route";
 import { getPool } from "@/server/db/pool";
 import {
   clearTestTables,
@@ -47,6 +47,7 @@ describe("03: Custom Word Bank contributions, author attribution, & DB constrain
     expect(addRes.status).toBe(201);
     const added = await addRes.json();
 
+    expect(added.totalWords).toBe(1);
     expect(added.word).toMatchObject({
       word: "STRAWBERRY",
       category: "Food",
@@ -54,10 +55,6 @@ describe("03: Custom Word Bank contributions, author attribution, & DB constrain
       addedByPlayerId: player.id,
       addedByPlayerName: "Maya",
     });
-
-    const listRes = await getWords();
-    const listed = await listRes.json();
-    expect(listed.totalWords).toBe(1);
 
     // Immediately eligible to be drawn in a Round!
     const roundRes = await postRound(
@@ -104,14 +101,14 @@ describe("03: Custom Word Bank contributions, author attribution, & DB constrain
     );
 
     const invalidCases = [
-      { word: "CATS", category: "Animals" }, // < 5 letters
-      { word: "STRAWBERRIES", category: "Food" }, // > 10 letters
-      { word: "DON'T", category: "School" }, // apostrophe
-      { word: "T-SHIRT", category: "School" }, // hyphen
-      { word: "ICE CREAM", category: "Food" }, // space
-      { word: "ROBOT7", category: "Space" }, // digit
-      { word: "PLANET", category: "   " }, // missing category
-      { word: "dolphin", category: "Ocean" }, // duplicate
+      { word: "CATS", category: "Animals" },
+      { word: "STRAWBERRIES", category: "Food" },
+      { word: "DON'T", category: "School" },
+      { word: "T-SHIRT", category: "School" },
+      { word: "ICE CREAM", category: "Food" },
+      { word: "ROBOT7", category: "Space" },
+      { word: "PLANET", category: "   " },
+      { word: "dolphin", category: "Ocean" },
     ];
 
     for (const payload of invalidCases) {

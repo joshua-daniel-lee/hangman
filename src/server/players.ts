@@ -1,15 +1,16 @@
 import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
-import type { DatabaseXRayEntry, Player, RoundView } from "@/types/domain";
+import { ValidationError, validatePlayerName } from "@/shared/validation";
+import type {
+  DatabaseXRayEntry,
+  Player,
+  RoundView,
+  TelemetryEnvelope,
+} from "@/types/domain";
 import { getPool } from "./db/pool";
 import { XRayCollector } from "./db/xray";
 import { getActiveRoundForPlayer } from "./rounds";
 
-export class ValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ValidationError";
-  }
-}
+export { ValidationError, validatePlayerName };
 
 interface PlayerRow {
   id: number;
@@ -32,25 +33,6 @@ function mapPlayerRow(row: PlayerRow): Player {
         ? row.created_at.toISOString()
         : String(row.created_at),
   };
-}
-
-export function validatePlayerName(rawName: unknown): string {
-  if (typeof rawName !== "string") {
-    throw new ValidationError("Please enter a Player name between 1 and 20 characters.");
-  }
-  const normalized = rawName.trim().replace(/\s+/g, " ");
-  if (normalized.length < 1) {
-    throw new ValidationError("Please type a Player name (at least 1 letter or number).");
-  }
-  if (normalized.length > 20) {
-    throw new ValidationError("Player names must be 20 characters or fewer.");
-  }
-  if (!/^[A-Za-z0-9 ]+$/.test(normalized)) {
-    throw new ValidationError(
-      "Player names can only use letters, numbers, and spaces (no symbols or punctuation)."
-    );
-  }
-  return normalized;
 }
 
 export async function getPlayerById(
@@ -91,28 +73,29 @@ export async function listScoreboard(xray?: XRayCollector): Promise<Player[]> {
   return result.rows.map(mapPlayerRow);
 }
 
-export async function getScoreboardWithXRay(): Promise<{
-  scoreboard: Player[];
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}> {
+export async function getScoreboardWithXRay(): Promise<
+  { scoreboard: Player[] } & TelemetryEnvelope
+> {
   const xray = new XRayCollector();
   const scoreboard = await listScoreboard(xray);
+  const activeRecipeId: PseudocodeRecipeId = "select-or-create-player";
   return {
     scoreboard,
     xrayEntries: xray.getEntries(),
-    activeRecipeId: "select-or-create-player",
+    activeRecipeId,
   };
 }
 
-export async function selectOrCreatePlayer(rawName: unknown): Promise<{
-  player: Player;
-  isNewPlayer: boolean;
-  activeRound: RoundView | null;
-  scoreboard: Player[];
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}> {
+export async function selectOrCreatePlayer(
+  rawName: unknown
+): Promise<
+  {
+    player: Player;
+    isNewPlayer: boolean;
+    activeRound: RoundView | null;
+    scoreboard: Player[];
+  } & TelemetryEnvelope
+> {
   const name = validatePlayerName(rawName);
   const pool = getPool();
   const xray = new XRayCollector();

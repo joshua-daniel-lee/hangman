@@ -33,11 +33,15 @@ export function RoundStageCard({
     const offMiss = EventBus.on("gallows-miss-animated", () => {
       onGallowsMissAnimated?.();
     });
+    const offNext = EventBus.on("next-round-requested", () => {
+      void onStartNextRound();
+    });
     return () => {
       offGuess();
       offMiss();
+      offNext();
     };
-  }, [onSubmitLetter, onGallowsMissAnimated]);
+  }, [onSubmitLetter, onGallowsMissAnimated, onStartNextRound]);
 
   return (
     <section className="card-elevated" aria-label="Hangman Round Stage">
@@ -53,7 +57,14 @@ export function RoundStageCard({
           borderBlockEnd: "1px solid var(--hairline)",
         }}
       >
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px",
+            alignItems: "center",
+          }}
+        >
           <span className="badge-pill badge-teal-soft">
             Score: {player.score} pts
           </span>

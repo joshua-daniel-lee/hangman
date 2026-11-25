@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS words (
   word TEXT NOT NULL UNIQUE CHECK (word ~ '^[A-Z]{5,10}$'),
   category TEXT NOT NULL CHECK (
     BTRIM(category) = category
-    AND CHAR_LENGTH(category) BETWEEN 1 AND 30
+    AND CHAR_LENGTH(category) >= 1
   ),
   letter_count INTEGER NOT NULL CHECK (
     letter_count = CHAR_LENGTH(word)
@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS words (
   added_by_player_id INTEGER REFERENCES players(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'words_category_check'
+  ) THEN
+    ALTER TABLE words DROP CONSTRAINT words_category_check;
+    ALTER TABLE words ADD CONSTRAINT words_category_check
+      CHECK (BTRIM(category) = category AND CHAR_LENGTH(category) >= 1);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS rounds (
   id SERIAL PRIMARY KEY,

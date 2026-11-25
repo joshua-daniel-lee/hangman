@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { ensureDatabaseReady } from "@/server/db/init";
 import {
   getScoreboardWithXRay,
   selectOrCreatePlayer,
@@ -7,13 +6,11 @@ import {
 } from "@/server/players";
 
 export async function GET(): Promise<NextResponse> {
-  await ensureDatabaseReady();
   const result = await getScoreboardWithXRay();
   return NextResponse.json(result);
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
-  await ensureDatabaseReady();
   try {
     const body = await request.json().catch(() => ({}));
     const result = await selectOrCreatePlayer(body?.name);

@@ -1,81 +1,20 @@
-import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
-import type { DatabaseXRayEntry, WordBankEntry } from "@/types/domain";
+import {
+  ValidationError,
+  validateCandidateWord,
+  validateCategoryName,
+} from "@/shared/validation";
+import type { TelemetryEnvelope, WordBankEntry } from "@/types/domain";
 import { getPool } from "./db/pool";
 import { XRayCollector } from "./db/xray";
-import { getPlayerById, ValidationError } from "./players";
-
-export async function getWordBankSummary(): Promise<{
-  totalWords: number;
-  categories: string[];
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}> {
-  const pool = getPool();
-  const xray = new XRayCollector();
-
-  const countRes = await xray.query<{ count: string }>(pool, {
-    summary: "Counted how many playable Words are stored in the words table.",
-    tables: ["words"],
-    sql: "SELECT COUNT(*)::text AS count FROM words",
-  });
-
-  const catRes = await xray.query<{ category: string }>(pool, {
-    summary: "Listed all unique Categories available in the words table.",
-    tables: ["words"],
-    sql: "SELECT DISTINCT category FROM words ORDER BY category ASC",
-  });
-
-  return {
-    totalWords: Number(countRes.rows[0]?.count ?? 0),
-    categories: catRes.rows.map((r) => r.category),
-    xrayEntries: xray.getEntries(),
-    activeRecipeId: "add-word-to-bank",
-  };
-}
+import { getPlayerById } from "./players";
 
 export async function addWordToBank(input: {
   word: unknown;
   category: unknown;
   playerId?: unknown;
-}): Promise<{
-  word: WordBankEntry;
-  totalWords: number;
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}> {
-  if (typeof input.word !== "string" || input.word.trim().length === 0) {
-    throw new ValidationError(
-      "Please enter a Word between 5 and 10 letters long."
-    );
-  }
-
-  const normalizedWord = input.word.trim().toUpperCase();
-
-  if (!/^[A-Z]+$/.test(normalizedWord)) {
-    throw new ValidationError(
-      "Words can only use letters A to Z — no spaces, numbers, hyphens, or apostrophes!"
-    );
-  }
-
-  if (normalizedWord.length < 5 || normalizedWord.length > 10) {
-    throw new ValidationError(
-      `Words must be between 5 and 10 letters long (yours has ${normalizedWord.length} letters).`
-    );
-  }
-
-  if (
-    typeof input.category !== "string" ||
-    input.category.trim().length === 0
-  ) {
-    throw new ValidationError(
-      "Please enter or choose a Category (like Animals, Space, or Food)."
-    );
-  }
-
-  const normalizedCategory = input.category.trim().replace(/\s+/g, " ");
-  if (normalizedCategory.length > 30) {
-    throw new ValidationError("Category names must be 30 characters or fewer.");
-  }
+}): Promise<{ word: WordBankEntry; totalWords: number } & TelemetryEnvelope> {
+  const normalizedWord = validateCandidateWord(input.word);
+  const normalizedCategory = validateCategoryName(input.category);
 
   const xray = new XRayCollector();
   let authorId: number | null = null;

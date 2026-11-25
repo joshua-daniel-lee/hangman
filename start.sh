@@ -15,13 +15,31 @@ if [[ ! -f .env && -f .env.example ]]; then
   echo "==> Created .env from .env.example"
 fi
 
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
+
 if [[ ! -d node_modules ]]; then
   echo "==> Installing npm dependencies..."
   npm install
 fi
 
+PGWEB_PORT="${PGWEB_PORT:-8081}"
 echo "==> Starting PostgreSQL and pgweb containers..."
-docker compose up -d
+if ! PGWEB_PORT="$PGWEB_PORT" docker compose up -d; then
+  if [[ "$PGWEB_PORT" == "8081" ]]; then
+    echo "==> Port 8081 is already in use on this machine; falling back to PGWEB_PORT=8082..."
+    PGWEB_PORT=8082
+    export PGWEB_PORT
+    export NEXT_PUBLIC_PGWEB_URL="http://localhost:8082"
+    docker compose up -d
+  else
+    exit 1
+  fi
+fi
 
 echo "==> Waiting for PostgreSQL to become healthy..."
 until docker compose exec -T postgres pg_isready -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-hangman}" >/dev/null 2>&1; do
@@ -32,11 +50,10 @@ echo "==> Applying idempotent database schema & starter Word Bank..."
 npm run db:init
 
 APP_PORT="${PORT:-8080}"
-PGWEB_PORT="${PGWEB_PORT:-8082}"
 
 echo ""
 echo "============================================================"
-echo "  Hangman Game:        http://localhost:${APP_PORT}"
+echo "  Hangman Game:         http://localhost:${APP_PORT}"
 echo "  Database GUI (pgweb): http://localhost:${PGWEB_PORT}"
 echo "  Press Ctrl+C to stop the Next.js server (run ./stop.sh to"
 echo "  also stop Docker containers while keeping all saved data)."

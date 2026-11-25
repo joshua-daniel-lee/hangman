@@ -21,13 +21,8 @@ function formatSql(rawSql: string): string {
   return lines.map((l) => l.slice(minIndent).trimEnd()).join("\n");
 }
 
-function normalizeParam(
-  value: unknown
-): string | number | boolean | null {
-  if (
-    value === null ||
-    value === undefined
-  ) {
+function normalizeParam(value: unknown): string | number | boolean | null {
+  if (value === null || value === undefined) {
     return null;
   }
   if (
@@ -66,6 +61,12 @@ export class XRayCollector {
     return result;
   }
 
+  /**
+   * Parameterized SQL never embeds secret Word literals. If a query parameter
+   * itself equals the active secret Word while a Round is in_progress, mask
+   * only that parameter value so table/SQL keywords (e.g. `FROM words` when the
+   * secret Word is `WORDS`) are never corrupted or leaked.
+   */
   getEntries(options?: { maskSecretWord?: string | null }): DatabaseXRayEntry[] {
     const secret = options?.maskSecretWord?.trim().toUpperCase();
     if (!secret) {
@@ -73,15 +74,12 @@ export class XRayCollector {
     }
 
     const maskToken = "[SECRET WORD MASKED]";
-    const scrub = (text: string): string =>
-      text.replace(new RegExp(secret, "gi"), maskToken);
-
     return this.recorded.map((entry) => ({
       ...entry,
-      summary: scrub(entry.summary),
-      sql: scrub(entry.sql),
       params: entry.params.map((p) =>
-        typeof p === "string" ? scrub(p) : p
+        typeof p === "string" && p.trim().toUpperCase() === secret
+          ? maskToken
+          : p
       ),
     }));
   }

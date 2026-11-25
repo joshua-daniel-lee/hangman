@@ -1,17 +1,26 @@
 import type { PoolClient } from "pg";
 import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
+import { ValidationError } from "@/shared/validation";
 import type {
-  DatabaseXRayEntry,
   GuessRecord,
   Player,
   RoundStatus,
   RoundView,
+  TelemetryEnvelope,
 } from "@/types/domain";
 import { getPool } from "./db/pool";
 import { XRayCollector } from "./db/xray";
-import { getPlayerById, listScoreboard, ValidationError } from "./players";
+import { getPlayerById, listScoreboard } from "./players";
 
 export const MAX_WRONG_GUESSES = 6;
+
+const SELECT_ROUND_WITH_WORD_BASE = `
+  SELECT r.id, r.player_id, r.word_id, r.status, r.wrong_guesses,
+         r.points_earned, r.started_at, r.finished_at,
+         w.word, w.category, w.letter_count
+  FROM rounds r
+  JOIN words w ON w.id = r.word_id
+`;
 
 interface RoundWithWordRow {
   id: number;
@@ -95,6 +104,44 @@ async function fetchGuesses(
   return res.rows;
 }
 
+async function finalizeLostRound(
+  client: PoolClient,
+  xray: XRayCollector,
+  options: {
+    roundId: number;
+    playerId: number;
+    wrongGuesses: number;
+    summary: string;
+  }
+): Promise<Date | string> {
+  const updatedRound = await xray.query<{ finished_at: Date | string }>(
+    client,
+    {
+      summary: options.summary,
+      tables: ["rounds"],
+      sql: `UPDATE rounds
+            SET status = 'lost',
+                wrong_guesses = $1,
+                points_earned = 0,
+                finished_at = NOW()
+            WHERE id = $2
+            RETURNING finished_at`,
+      params: [options.wrongGuesses, options.roundId],
+    }
+  );
+
+  await xray.query(client, {
+    summary: `Added +1 to rounds_played for Player #${options.playerId} while keeping their Score unchanged.`,
+    tables: ["players"],
+    sql: `UPDATE players
+          SET rounds_played = rounds_played + 1
+          WHERE id = $1`,
+    params: [options.playerId],
+  });
+
+  return updatedRound.rows[0].finished_at;
+}
+
 export function calculateWinPoints(
   wordLength: number,
   wrongGuesses: number
@@ -108,11 +155,7 @@ export async function getActiveRoundForPlayer(
   xray?: XRayCollector
 ): Promise<RoundView | null> {
   const pool = getPool();
-  const sql = `SELECT r.id, r.player_id, r.word_id, r.status, r.wrong_guesses,
-                      r.points_earned, r.started_at, r.finished_at,
-                      w.word, w.category, w.letter_count
-               FROM rounds r
-               JOIN words w ON w.id = r.word_id
+  const sql = `${SELECT_ROUND_WITH_WORD_BASE}
                WHERE r.player_id = $1 AND r.status = 'in_progress'
                LIMIT 1`;
   const res = xray
@@ -129,12 +172,9 @@ export async function getActiveRoundForPlayer(
   return buildRoundView(res.rows[0], guessRows);
 }
 
-export async function startOrResumeRound(rawPlayerId: unknown): Promise<{
-  round: RoundView;
-  resumed: boolean;
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}> {
+export async function startOrResumeRound(
+  rawPlayerId: unknown
+): Promise<{ round: RoundView; resumed: boolean } & TelemetryEnvelope> {
   const playerId = Number(rawPlayerId);
   if (!Number.isInteger(playerId) || playerId <= 0) {
     throw new ValidationError("A valid Player is required to start a Round.");
@@ -156,11 +196,7 @@ export async function startOrResumeRound(rawPlayerId: unknown): Promise<{
     const activeCheck = await xray.query<RoundWithWordRow>(client, {
       summary: `Checked if ${player.name} already has an in_progress Round to resume.`,
       tables: ["rounds", "words"],
-      sql: `SELECT r.id, r.player_id, r.word_id, r.status, r.wrong_guesses,
-                   r.points_earned, r.started_at, r.finished_at,
-                   w.word, w.category, w.letter_count
-            FROM rounds r
-            JOIN words w ON w.id = r.word_id
+      sql: `${SELECT_ROUND_WITH_WORD_BASE}
             WHERE r.player_id = $1 AND r.status = 'in_progress'
             LIMIT 1`,
       params: [playerId],
@@ -178,7 +214,6 @@ export async function startOrResumeRound(rawPlayerId: unknown): Promise<{
       };
     }
 
-    // 1. Prefer Words this Player has not played yet
     let wordRes = await xray.query<{
       id: number;
       word: string;
@@ -198,7 +233,6 @@ export async function startOrResumeRound(rawPlayerId: unknown): Promise<{
       params: [playerId],
     });
 
-    // 2. Wrap around cleanly once the Player has seen every Word in the Word Bank
     if (wordRes.rows.length === 0) {
       wordRes = await xray.query(client, {
         summary: `${player.name} has seen the whole Word Bank! Wrapped around to pick a random Word from all words.`,
@@ -263,14 +297,14 @@ export async function startOrResumeRound(rawPlayerId: unknown): Promise<{
 export async function submitGuess(
   rawRoundId: unknown,
   rawLetter: unknown
-): Promise<{
-  round: RoundView;
-  duplicate: boolean;
-  player: Player;
-  scoreboard: Player[];
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}> {
+): Promise<
+  {
+    round: RoundView;
+    duplicate: boolean;
+    player: Player;
+    scoreboard: Player[];
+  } & TelemetryEnvelope
+> {
   const roundId = Number(rawRoundId);
   if (!Number.isInteger(roundId) || roundId <= 0) {
     throw new ValidationError("A valid Round ID is required.");
@@ -299,11 +333,7 @@ export async function submitGuess(
     const roundRes = await xray.query<RoundWithWordRow>(client, {
       summary: `Joined rounds with words for Round #${roundId} so PostgreSQL can check if '${letter}' is in the secret Word.`,
       tables: ["rounds", "words"],
-      sql: `SELECT r.id, r.player_id, r.word_id, r.status, r.wrong_guesses,
-                   r.points_earned, r.started_at, r.finished_at,
-                   w.word, w.category, w.letter_count
-            FROM rounds r
-            JOIN words w ON w.id = r.word_id
+      sql: `${SELECT_ROUND_WITH_WORD_BASE}
             WHERE r.id = $1
             FOR UPDATE OF r`,
       params: [roundId],
@@ -358,7 +388,7 @@ export async function submitGuess(
         const updatedRound = await xray.query<{ finished_at: Date | string }>(
           client,
           {
-            summary: `All letters uncovered! Marked Round #${roundId} as 'won' and recorded +${pointsEarned} points.`,
+            summary: `All letters uncovered! Marked Round #${roundId} as 'won' for Word "${row.word}" and recorded +${pointsEarned} points.`,
             tables: ["rounds"],
             sql: `UPDATE rounds
                   SET status = 'won',
@@ -385,30 +415,11 @@ export async function submitGuess(
       } else if (nextWrongGuesses >= MAX_WRONG_GUESSES) {
         nextStatus = "lost";
         pointsEarned = 0;
-        const updatedRound = await xray.query<{ finished_at: Date | string }>(
-          client,
-          {
-            summary: `Reached ${MAX_WRONG_GUESSES} missed Guesses — marked Round #${roundId} as 'lost' with 0 points.`,
-            tables: ["rounds"],
-            sql: `UPDATE rounds
-                  SET status = 'lost',
-                      wrong_guesses = $1,
-                      points_earned = 0,
-                      finished_at = NOW()
-                  WHERE id = $2
-                  RETURNING finished_at`,
-            params: [MAX_WRONG_GUESSES, roundId],
-          }
-        );
-        finishedAt = updatedRound.rows[0].finished_at;
-
-        await xray.query(client, {
-          summary: `Added +1 to rounds_played for Player #${playerId} without subtracting any Score.`,
-          tables: ["players"],
-          sql: `UPDATE players
-                SET rounds_played = rounds_played + 1
-                WHERE id = $1`,
-          params: [playerId],
+        finishedAt = await finalizeLostRound(client, xray, {
+          roundId,
+          playerId,
+          wrongGuesses: MAX_WRONG_GUESSES,
+          summary: `Reached ${MAX_WRONG_GUESSES} missed Guesses — marked Round #${roundId} as 'lost' (Word was "${row.word}").`,
         });
       } else {
         await xray.query(client, {
@@ -465,13 +476,15 @@ export async function submitGuess(
   };
 }
 
-export async function revealRoundWord(rawRoundId: unknown): Promise<{
-  round: RoundView;
-  player: Player;
-  scoreboard: Player[];
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}> {
+export async function revealRoundWord(
+  rawRoundId: unknown
+): Promise<
+  {
+    round: RoundView;
+    player: Player;
+    scoreboard: Player[];
+  } & TelemetryEnvelope
+> {
   const roundId = Number(rawRoundId);
   if (!Number.isInteger(roundId) || roundId <= 0) {
     throw new ValidationError("A valid Round ID is required.");
@@ -489,11 +502,7 @@ export async function revealRoundWord(rawRoundId: unknown): Promise<{
     const roundRes = await xray.query<RoundWithWordRow>(client, {
       summary: `Fetched Round #${roundId} and its linked Word from rounds and words to reveal the answer.`,
       tables: ["rounds", "words"],
-      sql: `SELECT r.id, r.player_id, r.word_id, r.status, r.wrong_guesses,
-                   r.points_earned, r.started_at, r.finished_at,
-                   w.word, w.category, w.letter_count
-            FROM rounds r
-            JOIN words w ON w.id = r.word_id
+      sql: `${SELECT_ROUND_WITH_WORD_BASE}
             WHERE r.id = $1
             FOR UPDATE OF r`,
       params: [roundId],
@@ -511,25 +520,11 @@ export async function revealRoundWord(rawRoundId: unknown): Promise<{
     }
 
     const guessRows = await fetchGuesses(client, roundId, xray);
-    const updated = await xray.query<{ finished_at: Date | string }>(client, {
+    const finishedAt = await finalizeLostRound(client, xray, {
+      roundId,
+      playerId,
+      wrongGuesses: Number(row.wrong_guesses),
       summary: `Ended Round #${roundId} as 'lost' (0 points) so the secret Word "${row.word}" could be revealed.`,
-      tables: ["rounds"],
-      sql: `UPDATE rounds
-            SET status = 'lost',
-                points_earned = 0,
-                finished_at = NOW()
-            WHERE id = $1
-            RETURNING finished_at`,
-      params: [roundId],
-    });
-
-    await xray.query(client, {
-      summary: `Incremented rounds_played for Player #${playerId} while keeping their Score safe.`,
-      tables: ["players"],
-      sql: `UPDATE players
-            SET rounds_played = rounds_played + 1
-            WHERE id = $1`,
-      params: [playerId],
     });
 
     await client.query("COMMIT");
@@ -539,7 +534,7 @@ export async function revealRoundWord(rawRoundId: unknown): Promise<{
         ...row,
         status: "lost",
         points_earned: 0,
-        finished_at: updated.rows[0].finished_at,
+        finished_at: finishedAt,
       },
       guessRows
     );

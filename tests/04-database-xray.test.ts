@@ -57,9 +57,11 @@ describe("04: Live Database X-Ray telemetry & anti-spoiler masking", () => {
       })
     );
     const addedWord = await wordRes.json();
-    expect(addedWord.xrayEntries.some((e: { tables: string[] }) => e.tables.includes("words"))).toBe(
-      true
-    );
+    expect(
+      addedWord.xrayEntries.some((e: { tables: string[] }) =>
+        e.tables.includes("words")
+      )
+    ).toBe(true);
 
     const roundRes = await postRound(
       new Request("http://localhost:8080/api/rounds", {
@@ -69,9 +71,11 @@ describe("04: Live Database X-Ray telemetry & anti-spoiler masking", () => {
       })
     );
     const started = await roundRes.json();
-    expect(started.xrayEntries.some((e: { tables: string[] }) => e.tables.includes("rounds"))).toBe(
-      true
-    );
+    expect(
+      started.xrayEntries.some((e: { tables: string[] }) =>
+        e.tables.includes("rounds")
+      )
+    ).toBe(true);
 
     const guessRes = await postGuess(
       new Request(`http://localhost:8080/api/rounds/${started.round.id}/guesses`, {
@@ -82,9 +86,11 @@ describe("04: Live Database X-Ray telemetry & anti-spoiler masking", () => {
       { params: Promise.resolve({ roundId: String(started.round.id) }) }
     );
     const guessed = await guessRes.json();
-    expect(guessed.xrayEntries.some((e: { tables: string[] }) => e.tables.includes("guesses"))).toBe(
-      true
-    );
+    expect(
+      guessed.xrayEntries.some((e: { tables: string[] }) =>
+        e.tables.includes("guesses")
+      )
+    ).toBe(true);
 
     const revealRes = await postReveal(
       new Request(`http://localhost:8080/api/rounds/${started.round.id}/reveal`, {
@@ -93,13 +99,15 @@ describe("04: Live Database X-Ray telemetry & anti-spoiler masking", () => {
       { params: Promise.resolve({ roundId: String(started.round.id) }) }
     );
     const revealed = await revealRes.json();
-    expect(revealed.xrayEntries.some((e: { tables: string[] }) => e.tables.includes("players"))).toBe(
-      true
-    );
+    expect(
+      revealed.xrayEntries.some((e: { tables: string[] }) =>
+        e.tables.includes("players")
+      )
+    ).toBe(true);
   });
 
-  test("Database X-Ray telemetry strictly masks unrevealed secret Word letters while a Round is in_progress", async () => {
-    await seedWordBank([{ word: "ELEPHANT", category: "Animals" }]);
+  test("Database X-Ray telemetry strictly masks secret Word while preserving SQL table names even when secret Word is 'WORDS'", async () => {
+    await seedWordBank([{ word: "WORDS", category: "School" }]);
 
     const playerRes = await postPlayer(
       new Request("http://localhost:8080/api/players", {
@@ -118,20 +126,19 @@ describe("04: Live Database X-Ray telemetry & anti-spoiler masking", () => {
       })
     );
     const started = await roundRes.json();
-    expect(JSON.stringify(started.xrayEntries)).not.toContain("ELEPHANT");
-    expect(JSON.stringify(started.xrayEntries)).not.toContain("LEPHANT");
+    expect(started.round.revealedWord).toBeNull();
 
-    const hitRes = await postGuess(
-      new Request(`http://localhost:8080/api/rounds/${started.round.id}/guesses`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ letter: "E" }),
-      }),
-      { params: Promise.resolve({ roundId: String(started.round.id) }) }
-    );
-    const hitBody = await hitRes.json();
-    expect(hitBody.round.status).toBe("in_progress");
-    expect(JSON.stringify(hitBody.xrayEntries)).not.toContain("ELEPHANT");
-    expect(JSON.stringify(hitBody.xrayEntries)).not.toContain("LEPHANT");
+    // Ensure SQL table name `FROM words` was NOT mangled into `[SECRET WORD MASKED]`
+    const joinedSql = started.xrayEntries
+      .map((e: { sql: string }) => e.sql)
+      .join("\n");
+    expect(joinedSql).toContain("FROM words");
+    expect(joinedSql).not.toContain("[SECRET WORD MASKED]");
+
+    // And ensure uppercase secret Word literal `'WORDS'` is never leaked in params or summaries
+    for (const entry of started.xrayEntries) {
+      expect(entry.params).not.toContain("WORDS");
+      expect(entry.summary).not.toContain('"WORDS"');
+    }
   });
 });

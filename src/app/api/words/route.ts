@@ -1,16 +1,8 @@
 import { NextResponse } from "next/server";
-import { ensureDatabaseReady } from "@/server/db/init";
 import { ValidationError } from "@/server/players";
-import { addWordToBank, getWordBankSummary } from "@/server/words";
-
-export async function GET(): Promise<NextResponse> {
-  await ensureDatabaseReady();
-  const summary = await getWordBankSummary();
-  return NextResponse.json(summary);
-}
+import { addWordToBank } from "@/server/words";
 
 export async function POST(request: Request): Promise<NextResponse> {
-  await ensureDatabaseReady();
   try {
     const body = await request.json().catch(() => ({}));
     const result = await addWordToBank({

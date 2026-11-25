@@ -10,7 +10,7 @@ An educational Hangman game designed with a fourth grader to play 5-to-10-letter
 ```
 
 - **Hangman Game**: `http://localhost:8080`
-- **Database GUI (`pgweb`)**: `http://localhost:8082`
+- **Database GUI (`pgweb`)**: `http://localhost:8081` (auto-falls back to `:8082` if `:8081` is already in use on your Mac)
 
 ### Stopping & Resetting
 
@@ -24,11 +24,11 @@ An educational Hangman game designed with a fourth grader to play 5-to-10-letter
 
 ## Learning Surfaces
 
-- **Pseudocode Companion Docs**: Read the standalone fourth-grade recipes in [`docs/pseudocode/`](./docs/pseudocode/) or toggle the live **Pseudocode** drawer in the app, which auto-highlights whichever recipe just ran!
+- **Pseudocode Companion Docs**: Read the standalone fourth-grade recipes in [`docs/pseudocode/`](./docs/pseudocode/) or toggle the live side-by-side **Pseudocode** drawer in the app, which auto-highlights whichever recipe just ran!
 - **Database X-Ray + `pgweb`**: Watch every `SELECT`, `INSERT`, and `UPDATE` in real time in the **Database X-Ray** drawer (secret **Words** stay masked while a **Round** is `in_progress`), or click **Open Database GUI (`pgweb`)** to inspect `players`, `words`, `rounds`, and `guesses` directly.
 - **Future Custom Character Seam**: Stick-figure rendering is isolated behind `CharacterDisplay` (`src/game/character/CharacterDisplay.ts` & `StickFigureDisplay.ts`) so a custom sprite sheet can be swapped in later without touching Round or database code.
 
 ## Deploying Later to Vercel + Supabase
 
-1. Create a Supabase project and run [`src/server/db/schema.sql`](./src/server/db/schema.sql) in the Supabase SQL Editor (starter **Words** auto-seed on first request if `words` is empty).
+1. Create a Supabase project and run [`src/server/db/schema.sql`](./src/server/db/schema.sql) followed by [`src/server/db/seed.sql`](./src/server/db/seed.sql) in the Supabase SQL Editor.
 2. Deploy this Next.js repo to Vercel with `DATABASE_URL` set to your Supabase PostgreSQL URI, leaving `NEXT_PUBLIC_PGWEB_URL` unset (use Supabase Studio's Table Editor as your cloud database GUI).
