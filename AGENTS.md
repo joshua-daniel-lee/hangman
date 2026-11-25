@@ -16,5 +16,5 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repository root). Se
 
 ## Design system
 
-All UI surfaces and Phaser canvas visuals follow the Deep Teal & Strawberry Pink (MongoDB-structured) design system documented in `DESIGN.md`.
+All UI surfaces and Phaser canvas visuals follow the Bright Light Mode Lagoon Teal & Strawberry Pink design system documented in `DESIGN.md`.
 
