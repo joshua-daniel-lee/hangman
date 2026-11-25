@@ -1,5 +1,7 @@
 import * as Phaser from "phaser";
+import type { AnimalAvatarId } from "@/shared/avatars";
 import type { CharacterDisplay } from "./CharacterDisplay";
+import { prefersReducedMotion, renderPhaserAvatar } from "./PhaserAvatarRenderer";
 import {
   ZOOKEEPER_PART_ZONES,
   ZOOKEEPER_SHEET_HEIGHT,
@@ -22,11 +24,13 @@ export class ZookeeperDisplay implements CharacterDisplay {
   private characterContainer?: Phaser.GameObjects.Container;
   private vectorGraphics?: Phaser.GameObjects.Graphics;
   private confettiGraphics?: Phaser.GameObjects.Graphics;
+  private guidedAnimalNode?: Phaser.GameObjects.Container;
   private imageParts: Phaser.GameObjects.Image[] = [];
   private speechContainer?: Phaser.GameObjects.Container;
   private speechBg?: Phaser.GameObjects.Graphics;
   private speechText?: Phaser.GameObjects.Text;
   private activeTween?: Phaser.Tweens.Tween;
+  private animalTween?: Phaser.Tweens.Tween;
   private currentCount = 0;
   private mood: "neutral" | "won" | "lost" = "neutral";
   private renderMode: "vector" | "single-sheet" | "layers" = "vector";
@@ -83,7 +87,6 @@ export class ZookeeperDisplay implements CharacterDisplay {
           .setCrop(zone.x, zone.y, zone.width, zone.height)
           .setScale(displayScale)
           .setVisible(false);
-        // Ensure cropped sprite preserves full-sheet dimensions for exact alignment
         img.setSize(ZOOKEEPER_SHEET_WIDTH, ZOOKEEPER_SHEET_HEIGHT);
         this.characterContainer?.add(img);
         this.imageParts.push(img);
@@ -126,13 +129,17 @@ export class ZookeeperDisplay implements CharacterDisplay {
     this.speechBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 12);
 
     this.speechContainer.setVisible(true);
-    this.speechContainer.setScale(0.85);
-    this.scene.tweens.add({
-      targets: this.speechContainer,
-      scale: 1,
-      duration: 200,
-      ease: "Back.easeOut",
-    });
+    if (!prefersReducedMotion()) {
+      this.speechContainer.setScale(0.85);
+      this.scene.tweens.add({
+        targets: this.speechContainer,
+        scale: 1,
+        duration: 200,
+        ease: "Back.easeOut",
+      });
+    } else {
+      this.speechContainer.setScale(1);
+    }
   }
 
   hideSpeechBubble(): void {
@@ -144,11 +151,9 @@ export class ZookeeperDisplay implements CharacterDisplay {
     const g = this.backdropGraphics;
     g.clear();
 
-    // Soft sunlit meadow oval
     g.fillStyle(TEAL_SOFT, 1);
     g.fillEllipse(0, 108, 195, 28);
 
-    // Sunny Zoo Habitat Archway posts (always visible at 0 misses!)
     g.lineStyle(5, LAGOON_TEAL, 1);
     g.beginPath();
     g.moveTo(-82, 106);
@@ -157,7 +162,6 @@ export class ZookeeperDisplay implements CharacterDisplay {
     g.lineTo(82, -96);
     g.strokePath();
 
-    // Curved Pink & Teal Zoo Sign Top
     g.fillStyle(PINK_SOFT, 1);
     g.lineStyle(3, STRAWBERRY_PINK, 1);
     g.fillRoundedRect(-92, -116, 184, 28, 14);
@@ -165,33 +169,26 @@ export class ZookeeperDisplay implements CharacterDisplay {
   }
 
   private drawSafariHat(g: Phaser.GameObjects.Graphics): void {
-    // Part 1: Wide Safari Hat with Strawberry Pink ribbon
     g.fillStyle(KHAKI_WARM, 1);
     g.lineStyle(3, DEEP_TEAL_INK, 1);
-    // Brim
     g.fillEllipse(0, -64, 84, 18);
     g.strokeEllipse(0, -64, 84, 18);
-    // Dome
     g.fillRoundedRect(-26, -90, 52, 28, 12);
     g.strokeRoundedRect(-26, -90, 52, 28, 12);
-    // Strawberry Pink hatband
     g.fillStyle(STRAWBERRY_PINK, 1);
     g.fillRect(-25, -70, 50, 6);
   }
 
   private drawZookeeperHead(g: Phaser.GameObjects.Graphics): void {
-    // Part 2: Friendly Zookeeper Head
     g.fillStyle(SKIN_WARM, 1);
     g.lineStyle(3, DEEP_TEAL_INK, 1);
     g.fillCircle(0, -40, 22);
     g.strokeCircle(0, -40, 22);
 
-    // Rosy strawberry cheeks
     g.fillStyle(STRAWBERRY_PINK, 0.35);
     g.fillCircle(-11, -36, 4.5);
     g.fillCircle(11, -36, 4.5);
 
-    // Eyes & Smile
     g.fillStyle(DEEP_TEAL_INK, 1);
     g.fillCircle(-7, -43, 2.5);
     g.fillCircle(7, -43, 2.5);
@@ -210,26 +207,22 @@ export class ZookeeperDisplay implements CharacterDisplay {
   }
 
   private drawVestTorso(g: Phaser.GameObjects.Graphics): void {
-    // Part 3: Lagoon Teal Shirt + Khaki Zookeeper Vest & Star Badge
     g.fillStyle(LAGOON_TEAL, 1);
     g.lineStyle(3, DEEP_TEAL_INK, 1);
     g.fillRoundedRect(-24, -16, 48, 56, 10);
     g.strokeRoundedRect(-24, -16, 48, 56, 10);
 
-    // Vest panels
     g.fillStyle(KHAKI_WARM, 1);
     g.fillRoundedRect(-22, -14, 16, 52, 4);
     g.fillRoundedRect(6, -14, 16, 52, 4);
     g.strokeRoundedRect(-22, -14, 16, 52, 4);
     g.strokeRoundedRect(6, -14, 16, 52, 4);
 
-    // Pink star pocket badge
     g.fillStyle(STRAWBERRY_PINK, 1);
     g.fillCircle(14, 0, 5);
   }
 
   private drawLeftArm(g: Phaser.GameObjects.Graphics): void {
-    // Part 4: Left Arm waving
     const waveUp = this.mood === "won" || this.mood === "lost";
     g.lineStyle(10, LAGOON_TEAL, 1);
     g.beginPath();
@@ -244,7 +237,6 @@ export class ZookeeperDisplay implements CharacterDisplay {
   }
 
   private drawRightArmWithBucket(g: Phaser.GameObjects.Graphics): void {
-    // Part 5: Right Arm + Strawberry Pink Treat Bucket
     g.lineStyle(10, LAGOON_TEAL, 1);
     g.beginPath();
     g.moveTo(24, -6);
@@ -256,14 +248,12 @@ export class ZookeeperDisplay implements CharacterDisplay {
     g.fillCircle(54, 18, 7);
     g.strokeCircle(54, 18, 7);
 
-    // Treat bucket
     g.fillStyle(STRAWBERRY_PINK, 1);
     g.fillRoundedRect(42, 24, 24, 22, 5);
     g.strokeRoundedRect(42, 24, 24, 22, 5);
   }
 
   private drawSafariBoots(g: Phaser.GameObjects.Graphics): void {
-    // Part 6: Khaki Shorts + Sturdy Safari Boots
     g.lineStyle(9, KHAKI_DARK, 1);
     g.beginPath();
     g.moveTo(-12, 40);
@@ -275,6 +265,17 @@ export class ZookeeperDisplay implements CharacterDisplay {
     g.fillStyle(DEEP_TEAL_INK, 1);
     g.fillRoundedRect(-24, 76, 18, 14, 5);
     g.fillRoundedRect(6, 76, 18, 14, 5);
+  }
+
+  private clearGuidedAnimal(): void {
+    if (this.animalTween) {
+      this.animalTween.stop();
+      this.animalTween = undefined;
+    }
+    if (this.guidedAnimalNode) {
+      this.guidedAnimalNode.destroy(true);
+      this.guidedAnimalNode = undefined;
+    }
   }
 
   private redrawCharacter(): void {
@@ -289,7 +290,7 @@ export class ZookeeperDisplay implements CharacterDisplay {
     } else if (this.vectorGraphics) {
       const g = this.vectorGraphics;
       g.clear();
-      // Paired 1-to-1 with Recipe 4 (04-draw-stick-figure-gallows.pseudo.md)
+      // Paired 1-to-1 with Recipe 4 (04-draw-zookeeper-stage.pseudo.md)
       if (this.currentCount >= 1) this.drawSafariHat(g);
       if (this.currentCount >= 2) this.drawZookeeperHead(g);
       if (this.currentCount >= 3) this.drawVestTorso(g);
@@ -322,6 +323,7 @@ export class ZookeeperDisplay implements CharacterDisplay {
       this.characterContainer.setPosition(0, 14);
       this.characterContainer.setAngle(0);
     }
+    this.clearGuidedAnimal();
   }
 
   setWrongGuesses(count: number): void {
@@ -332,7 +334,7 @@ export class ZookeeperDisplay implements CharacterDisplay {
     this.clearTween();
     this.redrawCharacter();
 
-    if (grew && this.scene && this.characterContainer) {
+    if (grew && this.scene && this.characterContainer && !prefersReducedMotion()) {
       this.activeTween = this.scene.tweens.add({
         targets: this.characterContainer,
         y: { from: 8, to: 14 },
@@ -347,7 +349,7 @@ export class ZookeeperDisplay implements CharacterDisplay {
     this.clearTween();
     this.redrawCharacter();
     this.showSpeechBubble("Woohoo! Awesome spelling!");
-    if (this.scene && this.characterContainer) {
+    if (this.scene && this.characterContainer && !prefersReducedMotion()) {
       this.activeTween = this.scene.tweens.add({
         targets: this.characterContainer,
         y: 4,
@@ -359,13 +361,38 @@ export class ZookeeperDisplay implements CharacterDisplay {
     }
   }
 
-  playLoss(): void {
+  playLoss(avatarId: AnimalAvatarId = "panda"): void {
     this.currentCount = 6;
     this.mood = "lost";
     this.clearTween();
     this.redrawCharacter();
     this.showSpeechBubble("Time to head back to your habitat!");
-    if (this.scene && this.characterContainer) {
+
+    if (this.scene && this.rootContainer) {
+      // Completed Zookeeper waves & gently guides the mischievous animal home!
+      const animal = renderPhaserAvatar(this.scene, 86, 86, avatarId, 20);
+      this.rootContainer.add(animal);
+      this.guidedAnimalNode = animal;
+
+      if (!prefersReducedMotion()) {
+        this.animalTween = this.scene.tweens.add({
+          targets: animal,
+          x: 56,
+          y: { from: 86, to: 76 },
+          duration: 380,
+          yoyo: true,
+          repeat: 1,
+          ease: "Sine.easeInOut",
+          onComplete: () => {
+            animal.setPosition(56, 86);
+          },
+        });
+      } else {
+        animal.setPosition(56, 86);
+      }
+    }
+
+    if (this.scene && this.characterContainer && !prefersReducedMotion()) {
       this.activeTween = this.scene.tweens.add({
         targets: this.characterContainer,
         angle: { from: -4, to: 4 },

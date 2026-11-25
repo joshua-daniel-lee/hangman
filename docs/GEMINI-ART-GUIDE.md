@@ -36,6 +36,33 @@ Instead, Phaser's `ZookeeperDisplay` supports **Two Drop-In Modes** (automatic d
    - **Miss 5 — Right Arm & Treat Bucket**: `x: 356, y: 265, width: 140, height: 235`
    - **Miss 6 — Safari Boots & Legs**: `x: 136, y: 500, width: 240, height: 252`
 
+#### `512 × 768` Zookeeper Single-Sheet Zone Diagram
+
+```text
+0                        116           396                      512
++-------------------------+-------------+-------------------------+  y = 0
+|                         |  [Miss 1]   |                         |
+|                         | Safari Hat  |                         |
+|                         | (280 x 134) |                         |  y = 150
+|                         +--+-------+--+                         |
+|                            |Miss 2 |                            |
+|                            | Head  |                            |
+|                            |(220x  |                            |
+|  16         156            | 130)  |            356        496  |  y = 265 / 280
+|  +-----------+-------------+-------+-------------+-----------+  |
+|  | [Miss 4]  |             [Miss 3]              | [Miss 5]  |  |
+|  | Left Arm  |          Zookeeper Vest           | Right Arm |  |
+|  |  Waving   |         & Lagoon Teal Top         | + Bucket  |  |
+|  |(140 x 235)|            (200 x 220)            |(140 x 235)|  |
+|  +-----------+----------+-------------+----------+-----------+  |  y = 500
+|                         |  [Miss 6]   |                         |
+|                         |   Safari    |                         |
+|                         |   Boots &   |                         |
+|                         |    Legs     |                         |
+|                         | (240 x 252) |                         |
++-------------------------+-------------+-------------------------+  y = 768
+```
+
 #### Copy-Paste Gemini Prompt for `zookeeper.png`
 ```text
 Children's picture-book 2D game illustration, bright sunny Light Mode palette featuring vibrant Lagoon Teal (#008B99), soft Aqua (#D9F7FA), warm Strawberry Pink (#FF4D8D), and crisp Deep Teal (#003B44) clean outlines. Cheerful, wholesome 3rd-to-5th-grade storybook charm, isolated on a completely solid pure white (#FFFFFF) background with no ground shadow and no text.

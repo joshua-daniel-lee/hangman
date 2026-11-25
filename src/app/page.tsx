@@ -1,24 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddWordDialog } from "@/components/AddWordDialog";
-import { MatchLobbyView } from "@/components/MatchLobbyView";
-import { MatchWinnerView } from "@/components/MatchWinnerView";
-import { RoundStageCard } from "@/components/RoundStageCard";
+import { AnimalAvatarIllustration } from "@/components/AnimalAvatarIllustration";
+import {
+  MatchLobbyView,
+  type LobbyPreviewState,
+} from "@/components/MatchLobbyView";
+import { PhaserGame, type IRefPhaserGame } from "@/components/PhaserGame";
 import { ScoreboardCard } from "@/components/ScoreboardCard";
-import { StartScreenView } from "@/components/StartScreenView";
 import { TopNav } from "@/components/TopNav";
-import { TurnHandoffCard } from "@/components/TurnHandoffCard";
 import { gameAudio } from "@/game/audio/GameAudioManager";
-import { EventBus } from "@/game/EventBus";
+import {
+  EventBus,
+  type PhaserSceneMode,
+  type StageStatePayload,
+} from "@/game/EventBus";
 import type { AnimalAvatarId } from "@/shared/avatars";
 import type { MatchMode, MatchView, Player } from "@/types/domain";
-
-const ACTIVE_MATCH_STORAGE_KEY = "hangman:activeMatchId";
 
 type ScreenState = "start" | "lobby-single" | "lobby-multi" | "match";
 
 export default function HomePage() {
+  const phaserRef = useRef<IRefPhaserGame | null>(null);
+
   const [screen, setScreen] = useState<ScreenState>("start");
   const [scoreboard, setScoreboard] = useState<Player[]>([]);
   const [activeMatch, setActiveMatch] = useState<MatchView | null>(null);
@@ -26,6 +31,11 @@ export default function HomePage() {
   const [lastAutoHintLetter, setLastAutoHintLetter] = useState<string | null>(
     null
   );
+  const [lobbyPreview, setLobbyPreview] = useState<LobbyPreviewState>({
+    name: "",
+    avatar: "panda",
+    roster: [],
+  });
   const [addWordOpen, setAddWordOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -38,104 +48,86 @@ export default function HomePage() {
     }
   }, []);
 
-  // Restore in-progress Match on refresh if saved, and load family Scoreboard
+  // Automatically restore any in_progress Match directly from PostgreSQL on page load!
   useEffect(() => {
     void refreshScoreboard().catch(() => undefined);
 
-    let savedMatchId: string | null = null;
-    try {
-      savedMatchId = window.sessionStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
-    } catch {
-      savedMatchId = null;
-    }
-
-    if (savedMatchId) {
-      void fetch(`/api/matches/${savedMatchId}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.match) {
-            setActiveMatch(data.match);
-            setScreen("match");
-            setAnnouncement(
-              `Resumed ${data.match.currentPlayer.name}'s turn!`
-            );
-          }
-        })
-        .catch(() => undefined);
-    }
+    void fetch("/api/matches")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.match) {
+          setActiveMatch(data.match);
+          setScreen("match");
+          setAnnouncement(`Resumed ${data.match.currentPlayer.name}'s turn!`);
+        }
+      })
+      .catch(() => undefined);
   }, [refreshScoreboard]);
 
-  const handleUpsertPlayer = async (
-    name: string,
-    avatar: AnimalAvatarId
-  ): Promise<{ player?: Player; error?: string }> => {
-    setIsBusy(true);
-    try {
-      const res = await fetch("/api/players", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, avatar }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return { error: data.error ?? "Could not save Player." };
-      }
-      if (Array.isArray(data.scoreboard)) {
-        setScoreboard(data.scoreboard);
-      }
-      return { player: data.player };
-    } catch {
-      return { error: "Network error connecting to server." };
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const launchMatch = async (
-    mode: MatchMode,
-    playerIds: number[]
-  ): Promise<string | null> => {
-    setIsBusy(true);
-    try {
-      const res = await fetch("/api/matches", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, playerIds }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return data.error ?? "Could not launch Match.";
-      }
-
-      setActiveMatch(data.match);
-      if (Array.isArray(data.scoreboard)) {
-        setScoreboard(data.scoreboard);
-      }
-      setLastAutoHintLetter(null);
-      setShowTurnHandoff(mode === "multiplayer");
-      setScreen("match");
-
+  const handleUpsertPlayer = useCallback(
+    async (
+      name: string,
+      avatar?: AnimalAvatarId
+    ): Promise<{ player?: Player; error?: string }> => {
+      setIsBusy(true);
       try {
-        window.sessionStorage.setItem(
-          ACTIVE_MATCH_STORAGE_KEY,
-          String(data.match.id)
-        );
+        const res = await fetch("/api/players", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(avatar ? { name, avatar } : { name }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { error: data.error ?? "Could not save Player." };
+        }
+        if (Array.isArray(data.scoreboard)) {
+          setScoreboard(data.scoreboard);
+        }
+        return { player: data.player };
       } catch {
-        // Ignore storage errors
+        return { error: "Network error connecting to server." };
+      } finally {
+        setIsBusy(false);
       }
+    },
+    []
+  );
 
-      setAnnouncement(
-        mode === "multiplayer"
-          ? `Multiplayer Match started! Up first: ${data.match.currentPlayer.name}.`
-          : `Started Round 1 for ${data.match.currentPlayer.name}!`
-      );
-      return null;
-    } catch {
-      return "Network error while starting Match.";
-    } finally {
-      setIsBusy(false);
-    }
-  };
+  const launchMatch = useCallback(
+    async (mode: MatchMode, playerIds: number[]): Promise<string | null> => {
+      setIsBusy(true);
+      try {
+        const res = await fetch("/api/matches", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode, playerIds }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return data.error ?? "Could not launch Match.";
+        }
+
+        setActiveMatch(data.match);
+        if (Array.isArray(data.scoreboard)) {
+          setScoreboard(data.scoreboard);
+        }
+        setLastAutoHintLetter(null);
+        setShowTurnHandoff(mode === "multiplayer");
+        setScreen("match");
+        setAnnouncement(
+          mode === "multiplayer"
+            ? `Multiplayer Match started! Up first: ${data.match.currentPlayer.name}.`
+            : `Started Round 1 for ${data.match.currentPlayer.name}!`
+        );
+        return null;
+      } catch {
+        return "Network error while starting Match.";
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    []
+  );
 
   const syncMatchSnapshot = useCallback(async (matchId: number) => {
     const res = await fetch(`/api/matches/${matchId}`);
@@ -173,7 +165,6 @@ export default function HomePage() {
           setScoreboard(data.scoreboard);
         }
 
-        // Play responsive audio feedback!
         if (updatedRound.status === "won") {
           gameAudio.playRoundWin();
           setAnnouncement(
@@ -269,18 +260,53 @@ export default function HomePage() {
     }
   }, [activeMatch]);
 
-  const handleGoHome = () => {
-    try {
-      window.sessionStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-    setActiveMatch(null);
+  const handleGoHome = useCallback(() => {
     setShowTurnHandoff(false);
     setLastAutoHintLetter(null);
     setScreen("start");
     void refreshScoreboard();
-  };
+  }, [refreshScoreboard]);
+
+  // Wire Phaser EventBus actions from all 5 Phaser scenes
+  useEffect(() => {
+    const unsubs = [
+      EventBus.on("start-single-requested", () => setScreen("lobby-single")),
+      EventBus.on("start-multi-requested", () => setScreen("lobby-multi")),
+      EventBus.on("resume-match-requested", () => {
+        if (activeMatch) setScreen("match");
+      }),
+      EventBus.on("open-add-word-requested", () => setAddWordOpen(true)),
+      EventBus.on("turn-handoff-ready", () => setShowTurnHandoff(false)),
+      EventBus.on("letter-guess-requested", ({ letter }) => {
+        void handleSubmitLetter(letter);
+      }),
+      EventBus.on("reveal-word-requested", () => {
+        void handleRevealWord();
+      }),
+      EventBus.on("next-round-requested", () => {
+        void handleAdvanceNext();
+      }),
+      EventBus.on("play-again-requested", () => {
+        if (activeMatch) {
+          void launchMatch(
+            "multiplayer",
+            activeMatch.participants.map((p) => p.playerId)
+          );
+        }
+      }),
+      EventBus.on("go-home-requested", () => handleGoHome()),
+    ];
+    return () => {
+      for (const off of unsubs) off();
+    };
+  }, [
+    activeMatch,
+    handleAdvanceNext,
+    handleGoHome,
+    handleRevealWord,
+    handleSubmitLetter,
+    launchMatch,
+  ]);
 
   const handleAddWord = async (payload: {
     word: string;
@@ -306,10 +332,65 @@ export default function HomePage() {
     return null;
   };
 
+  const sceneMode: PhaserSceneMode = useMemo(() => {
+    if (screen === "start") return "start";
+    if (screen === "lobby-single" || screen === "lobby-multi") return "lobby";
+    if (activeMatch?.status === "completed") return "winner";
+    if (showTurnHandoff) return "handoff";
+    return "round";
+  }, [screen, activeMatch?.status, showTurnHandoff]);
+
+  const isFinalTurnOfMultiplayer = Boolean(
+    activeMatch &&
+      activeMatch.mode === "multiplayer" &&
+      activeMatch.currentRotation >= activeMatch.totalRotations &&
+      activeMatch.currentTurnIndex >= activeMatch.participants.length - 1
+  );
+
+  const nextActionLabel =
+    activeMatch?.mode === "single"
+      ? "Play Next Round →"
+      : isFinalTurnOfMultiplayer
+        ? "See Match Winner! 🏆"
+        : "Next Player's Turn →";
+
+  const hasResumableMatch = Boolean(
+    activeMatch && activeMatch.status === "in_progress"
+  );
+
+  const stageState: StageStatePayload = useMemo(
+    () => ({
+      sceneMode,
+      hasResumableMatch,
+      lobbyMode: screen === "lobby-multi" ? "multiplayer" : "single",
+      lobbyPreviewName: lobbyPreview.name,
+      lobbyPreviewAvatar: lobbyPreview.avatar,
+      lobbyRoster: lobbyPreview.roster,
+      match: activeMatch,
+      round: activeMatch?.activeRound ?? null,
+      playerName: activeMatch?.currentPlayer.name ?? "Player",
+      playerAvatar:
+        (activeMatch?.currentPlayer.avatar as AnimalAvatarId) ?? "panda",
+      autoHintLetter: lastAutoHintLetter,
+      nextActionLabel,
+    }),
+    [
+      sceneMode,
+      hasResumableMatch,
+      screen,
+      lobbyPreview,
+      activeMatch,
+      lastAutoHintLetter,
+      nextActionLabel,
+    ]
+  );
+
   const activePlayerForDialog: Player | null = activeMatch?.currentPlayer
     ? scoreboard.find((p) => p.id === activeMatch.currentPlayer.playerId) ??
       null
     : null;
+
+  const winnerFirstId = activeMatch?.winnerPlayerIds[0] ?? null;
 
   return (
     <>
@@ -325,79 +406,230 @@ export default function HomePage() {
 
       <main id="main-content" className="game-arena">
         <div className="container-inner">
-          {screen === "start" ? (
-            <StartScreenView
-              scoreboard={scoreboard}
-              onChooseSinglePlayer={() => setScreen("lobby-single")}
-              onChooseMultiplayer={() => setScreen("lobby-multi")}
-              onOpenAddWord={() => setAddWordOpen(true)}
-            />
-          ) : null}
-
-          {screen === "lobby-single" ? (
-            <MatchLobbyView
-              mode="single"
-              existingPlayers={scoreboard}
-              isBusy={isBusy}
-              onUpsertPlayer={handleUpsertPlayer}
-              onStartMatch={(ids) => launchMatch("single", ids)}
-            />
-          ) : null}
-
-          {screen === "lobby-multi" ? (
-            <MatchLobbyView
-              mode="multiplayer"
-              existingPlayers={scoreboard}
-              isBusy={isBusy}
-              onUpsertPlayer={handleUpsertPlayer}
-              onStartMatch={(ids) => launchMatch("multiplayer", ids)}
-            />
-          ) : null}
-
-          {screen === "match" && activeMatch ? (
-            activeMatch.status === "completed" ? (
-              <MatchWinnerView
-                match={activeMatch}
-                scoreboard={scoreboard}
+          <div
+            className={
+              sceneMode === "lobby" ? "arena-shell lobby-split" : "arena-shell"
+            }
+          >
+            {/* Child 0: Accessible native Lobby form when in Lobby mode */}
+            {sceneMode === "lobby" ? (
+              <MatchLobbyView
+                key={screen}
+                mode={screen === "lobby-multi" ? "multiplayer" : "single"}
+                existingPlayers={scoreboard}
                 isBusy={isBusy}
-                onPlayAgainSamePlayers={async () => {
-                  await launchMatch(
-                    "multiplayer",
-                    activeMatch.participants.map((p) => p.playerId)
-                  );
-                }}
-                onBackToStart={handleGoHome}
+                onPreviewChange={setLobbyPreview}
+                onUpsertPlayer={handleUpsertPlayer}
+                onStartMatch={(ids) =>
+                  launchMatch(
+                    screen === "lobby-multi" ? "multiplayer" : "single",
+                    ids
+                  )
+                }
               />
-            ) : showTurnHandoff ? (
-              <TurnHandoffCard
-                match={activeMatch}
-                onReady={() => setShowTurnHandoff(false)}
-              />
-            ) : (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "24px",
-                }}
-              >
-                <RoundStageCard
-                  match={activeMatch}
-                  round={activeMatch.activeRound}
-                  autoHintLetter={lastAutoHintLetter}
-                  isBusy={isBusy}
-                  onSubmitLetter={handleSubmitLetter}
-                  onAdvanceNext={handleAdvanceNext}
-                  onRevealWord={handleRevealWord}
-                />
+            ) : null}
 
-                <ScoreboardCard
-                  scoreboard={scoreboard}
-                  activePlayerId={activeMatch.currentPlayer.playerId}
-                />
-              </div>
-            )
-          ) : null}
+            {/* Child 1: Continuously mounted Phaser 3 Game Stage across ALL 5 scenes */}
+            <section
+              className="stage-card"
+              aria-label="Zookeeper Hangman Game Stage"
+            >
+              {sceneMode === "round" && activeMatch ? (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    marginBlockEnd: "12px",
+                    paddingBlockEnd: "12px",
+                    borderBlockEnd: "2px solid var(--hairline)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                      alignItems: "center",
+                    }}
+                  >
+                    {activeMatch.mode === "multiplayer" ? (
+                      activeMatch.participants.map((p) => (
+                        <span
+                          key={p.playerId}
+                          className={`badge-pill ${
+                            p.playerId === activeMatch.currentPlayer.playerId
+                              ? "badge-pink"
+                              : "badge-teal"
+                          }`}
+                        >
+                          <AnimalAvatarIllustration
+                            avatar={p.avatar}
+                            size={20}
+                          />
+                          {p.name}: {p.matchScore} pts
+                        </span>
+                      ))
+                    ) : (
+                      <>
+                        <span className="badge-pill badge-teal">
+                          Round #{activeMatch.currentRotation}
+                        </span>
+                        <span className="badge-pill badge-pink">
+                          Career Score: {activeMatch.currentPlayer.careerScore}{" "}
+                          pts
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Keyboard-focusable companion controls synchronized with RoundScene */}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                    {activeMatch.activeRound?.status === "in_progress" ? (
+                      <button
+                        type="button"
+                        className="btn-pill btn-outline"
+                        disabled={isBusy}
+                        onClick={() => {
+                          gameAudio.playButtonPop();
+                          void handleRevealWord();
+                        }}
+                      >
+                        Give Up / Reveal Word
+                      </button>
+                    ) : null}
+                    {activeMatch.activeRound &&
+                    activeMatch.activeRound.status !== "in_progress" ? (
+                      <button
+                        type="button"
+                        className="btn-pill btn-pink"
+                        disabled={isBusy}
+                        onClick={() => {
+                          gameAudio.playButtonPop();
+                          void handleAdvanceNext();
+                        }}
+                      >
+                        {nextActionLabel}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              <PhaserGame ref={phaserRef} stageState={stageState} />
+
+              {/* Accessible keyboard/AT action bar synced with Start, Handoff, & Winner Phaser scenes */}
+              {sceneMode === "start" ? (
+                <div
+                  className="mode-cta-row"
+                  style={{ marginBlockStart: "14px" }}
+                >
+                  <button
+                    type="button"
+                    className="btn-pill btn-teal"
+                    onClick={() => {
+                      gameAudio.playButtonPop();
+                      setScreen("lobby-single");
+                    }}
+                  >
+                    🐾 Single Player
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pill btn-pink"
+                    onClick={() => {
+                      gameAudio.playButtonPop();
+                      setScreen("lobby-multi");
+                    }}
+                  >
+                    🎉 Multiplayer (Pass &amp; Play)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pill btn-outline"
+                    onClick={() => {
+                      gameAudio.playButtonPop();
+                      setAddWordOpen(true);
+                    }}
+                  >
+                    + Add Word
+                  </button>
+                  {hasResumableMatch ? (
+                    <button
+                      type="button"
+                      className="btn-pill btn-outline"
+                      onClick={() => {
+                        gameAudio.playButtonPop();
+                        setScreen("match");
+                      }}
+                    >
+                      ▶ Resume Active Match
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {sceneMode === "handoff" ? (
+                <div
+                  className="mode-cta-row"
+                  style={{ marginBlockStart: "14px" }}
+                >
+                  <button
+                    type="button"
+                    className="btn-pill btn-pink"
+                    onClick={() => {
+                      gameAudio.playButtonPop();
+                      setShowTurnHandoff(false);
+                    }}
+                  >
+                    Ready! Start Turn →
+                  </button>
+                </div>
+              ) : null}
+
+              {sceneMode === "winner" && activeMatch ? (
+                <div
+                  className="mode-cta-row"
+                  style={{ marginBlockStart: "14px" }}
+                >
+                  <button
+                    type="button"
+                    className="btn-pill btn-pink"
+                    disabled={isBusy}
+                    onClick={() => {
+                      gameAudio.playButtonPop();
+                      void launchMatch(
+                        "multiplayer",
+                        activeMatch.participants.map((p) => p.playerId)
+                      );
+                    }}
+                  >
+                    🔄 Play Again (Same Players)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pill btn-outline"
+                    onClick={() => {
+                      gameAudio.playButtonPop();
+                      handleGoHome();
+                    }}
+                  >
+                    ← Back to Start Screen
+                  </button>
+                </div>
+              ) : null}
+            </section>
+
+            {/* Results / Match Winner Scene displays the full career Scoreboard */}
+            {sceneMode === "winner" ? (
+              <ScoreboardCard
+                scoreboard={scoreboard}
+                activePlayerId={winnerFirstId}
+              />
+            ) : null}
+          </div>
         </div>
       </main>
 

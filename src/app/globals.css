@@ -365,16 +365,22 @@ body {
   gap: 14px;
 }
 
-/* Lobby & Avatar Radio Grid */
-.lobby-grid {
+/* Persistent Phaser Arena & Lobby Split Layout */
+.arena-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.arena-shell.lobby-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
   gap: 24px;
   align-items: start;
 }
 
-@media (max-width: 900px) {
-  .lobby-grid {
+@media (max-width: 940px) {
+  .arena-shell.lobby-split {
     grid-template-columns: minmax(0, 1fr);
   }
   .container-inner {
@@ -385,7 +391,7 @@ body {
 .avatar-picker-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   margin-block-top: 8px;
 }
 
@@ -399,9 +405,9 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   padding: 10px 8px;
-  border-radius: var(--rounded-lg);
+  border-radius: var(--rounded-full);
   border: 2px solid var(--hairline);
   background: var(--surface-aqua);
   color: var(--ink);

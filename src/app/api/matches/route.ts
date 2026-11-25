@@ -1,6 +1,19 @@
 import { NextResponse } from "next/server";
-import { createMatch } from "@/server/matches";
+import { createMatch, getLatestActiveMatch } from "@/server/matches";
 import { ValidationError } from "@/server/players";
+
+export async function GET(): Promise<NextResponse> {
+  try {
+    const match = await getLatestActiveMatch();
+    return NextResponse.json({ match });
+  } catch (err) {
+    console.error("GET /api/matches error:", err);
+    return NextResponse.json(
+      { error: "Could not load active Match." },
+      { status: 500 }
+    );
+  }
+}
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
@@ -8,7 +21,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     const result = await createMatch({
       mode: body?.mode,
       playerIds: body?.playerIds,
-      totalRotations: body?.totalRotations,
     });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
@@ -17,7 +29,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
     console.error("POST /api/matches error:", err);
     return NextResponse.json(
-      { error: "Could not start Match right now." },
+      { error: "Could not start Match." },
       { status: 500 }
     );
   }

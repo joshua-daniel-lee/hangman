@@ -1,7 +1,7 @@
 import { isAnimalAvatarId, type AnimalAvatarId } from "@/shared/avatars";
+import { rotationToDifficultyTier } from "@/shared/tiers";
 import { ValidationError } from "@/shared/validation";
 import type {
-  DifficultyTier,
   MatchMode,
   MatchParticipantView,
   MatchStatus,
@@ -12,11 +12,17 @@ import { getPool } from "./db/pool";
 import { listScoreboard } from "./players";
 import {
   buildRoundView,
+  cleanupSupersededRoundsForPlayers,
   fetchGuesses,
   getActiveRoundForPlayer,
+  insertActiveRound,
   pickWordForPlayerAndTier,
   type RoundWithWordRow,
 } from "./rounds";
+
+export { rotationToDifficultyTier };
+
+const TOTAL_MULTIPLAYER_ROTATIONS = 3;
 
 interface MatchRow {
   id: number;
@@ -39,12 +45,6 @@ interface ParticipantRow {
   career_score: number;
 }
 
-export function rotationToDifficultyTier(rotation: number): DifficultyTier {
-  if (rotation <= 1) return 1;
-  if (rotation === 2) return 2;
-  return 3;
-}
-
 function computeWinnerIds(
   status: MatchStatus,
   participants: MatchParticipantView[]
@@ -56,6 +56,21 @@ function computeWinnerIds(
   return participants
     .filter((p) => p.matchScore === topScore)
     .map((p) => p.playerId);
+}
+
+export async function getLatestActiveMatch(): Promise<MatchView | null> {
+  const pool = getPool();
+  const latest = await pool.query<{ id: number }>(
+    `SELECT id
+     FROM matches
+     WHERE status = 'in_progress'
+     ORDER BY id DESC
+     LIMIT 1`
+  );
+  if (latest.rows.length === 0) {
+    return null;
+  }
+  return getMatchById(latest.rows[0].id);
 }
 
 export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
@@ -115,7 +130,6 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
 
   let activeRound = null;
   if (matchRow.status === "in_progress" && currentPlayer) {
-    // Load the latest Round created for this Match & turn (may be in_progress or just finished awaiting advance)
     const latestRoundRes = await pool.query<RoundWithWordRow>(
       `SELECT r.id, r.player_id, r.word_id, r.match_id, r.rotation_number,
               r.difficulty_tier, r.status, r.wrong_guesses,
@@ -158,7 +172,6 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
 export async function createMatch(input: {
   mode: unknown;
   playerIds: unknown;
-  totalRotations?: unknown;
 }): Promise<{ match: MatchView; scoreboard: Player[] }> {
   if (input.mode !== "single" && input.mode !== "multiplayer") {
     throw new ValidationError(
@@ -196,12 +209,6 @@ export async function createMatch(input: {
     );
   }
 
-  const totalRotations =
-    input.totalRotations != null ? Number(input.totalRotations) : 3;
-  if (!Number.isInteger(totalRotations) || totalRotations < 1 || totalRotations > 10) {
-    throw new ValidationError("Total rotations must be between 1 and 10.");
-  }
-
   const pool = getPool();
   const client = await pool.connect();
   let matchId = 0;
@@ -209,7 +216,6 @@ export async function createMatch(input: {
   try {
     await client.query("BEGIN");
 
-    // Verify all players exist
     const checkPlayers = await client.query<{ id: number }>(
       `SELECT id FROM players WHERE id = ANY($1::int[])`,
       [parsedIds]
@@ -218,22 +224,19 @@ export async function createMatch(input: {
       throw new ValidationError("One or more selected Players were not found.");
     }
 
-    // Close any stale unfinished Rounds for participating Players so the new Match starts cleanly
+    // Close any prior unfinished Matches so GET /api/matches points to this new Match
     await client.query(
-      `UPDATE rounds
-       SET status = 'lost',
-           points_earned = 0,
+      `UPDATE matches
+       SET status = 'completed',
            finished_at = NOW()
-       WHERE player_id = ANY($1::int[])
-         AND status = 'in_progress'`,
-      [parsedIds]
+       WHERE status = 'in_progress'`
     );
 
     const insertedMatch = await client.query<{ id: number }>(
       `INSERT INTO matches (mode, status, total_rotations, current_rotation, current_turn_index)
        VALUES ($1, 'in_progress', $2, 1, 0)
        RETURNING id`,
-      [mode, totalRotations]
+      [mode, TOTAL_MULTIPLAYER_ROTATIONS]
     );
     matchId = insertedMatch.rows[0].id;
 
@@ -245,18 +248,49 @@ export async function createMatch(input: {
       );
     }
 
-    // Create the opening Round (Rotation 1 -> Difficulty Tier 1: 5-6 letters) for Turn 0
     const firstPlayerId = parsedIds[0];
-    const pickedWord = await pickWordForPlayerAndTier(client, firstPlayerId, 1);
 
-    await client.query(
-      `INSERT INTO rounds (
-         player_id, word_id, match_id, rotation_number, difficulty_tier,
-         status, wrong_guesses, consecutive_misses, hints_used, points_earned
-       )
-       VALUES ($1, $2, $3, 1, 1, 'in_progress', 0, 0, 0, 0)`,
-      [firstPlayerId, pickedWord.id, matchId]
-    );
+    // In Single Player, resume an existing standalone in_progress Round if one is open!
+    let resumedRoundId: number | undefined;
+    if (mode === "single") {
+      const existingSoloRound = await client.query<{ id: number }>(
+        `SELECT id
+         FROM rounds
+         WHERE player_id = $1
+           AND status = 'in_progress'
+           AND match_id IS NULL
+         ORDER BY id DESC
+         LIMIT 1`,
+        [firstPlayerId]
+      );
+      if (existingSoloRound.rows.length > 0) {
+        resumedRoundId = existingSoloRound.rows[0].id;
+        await client.query(
+          `UPDATE rounds
+           SET match_id = $1,
+               rotation_number = 1
+           WHERE id = $2`,
+          [matchId, resumedRoundId]
+        );
+      }
+    }
+
+    await cleanupSupersededRoundsForPlayers(client, parsedIds, resumedRoundId);
+
+    if (resumedRoundId == null) {
+      const pickedWord = await pickWordForPlayerAndTier(
+        client,
+        firstPlayerId,
+        1
+      );
+      await insertActiveRound(client, {
+        playerId: firstPlayerId,
+        wordId: pickedWord.id,
+        matchId,
+        rotationNumber: 1,
+        difficultyTier: 1,
+      });
+    }
 
     await client.query("COMMIT");
   } catch (err) {
@@ -324,7 +358,6 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
     const currentTurn = Number(matchRow.current_turn_index);
     const currentPlayerId = partRes.rows[currentTurn]?.player_id;
 
-    // Ensure current Player's Round is finished before advancing
     const openCheck = await client.query<{ id: number }>(
       `SELECT id FROM rounds
        WHERE match_id = $1 AND player_id = $2 AND status = 'in_progress'
@@ -345,7 +378,6 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
         matchRow.mode === "multiplayer" &&
         nextRotation >= Number(matchRow.total_rotations)
       ) {
-        // Multiplayer Match finished all rotations!
         await client.query(
           `UPDATE matches
            SET status = 'completed',
@@ -368,13 +400,7 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
     const nextPlayerId = partRes.rows[nextTurn].player_id;
     const nextTier = rotationToDifficultyTier(nextRotation);
 
-    // Clear any stray in_progress round for nextPlayerId if any
-    await client.query(
-      `UPDATE rounds
-       SET status = 'lost', points_earned = 0, finished_at = NOW()
-       WHERE player_id = $1 AND status = 'in_progress'`,
-      [nextPlayerId]
-    );
+    await cleanupSupersededRoundsForPlayers(client, [nextPlayerId]);
 
     const pickedWord = await pickWordForPlayerAndTier(
       client,
@@ -390,14 +416,13 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
       [nextRotation, nextTurn, matchId]
     );
 
-    await client.query(
-      `INSERT INTO rounds (
-         player_id, word_id, match_id, rotation_number, difficulty_tier,
-         status, wrong_guesses, consecutive_misses, hints_used, points_earned
-       )
-       VALUES ($1, $2, $3, $4, $5, 'in_progress', 0, 0, 0, 0)`,
-      [nextPlayerId, pickedWord.id, matchId, nextRotation, nextTier]
-    );
+    await insertActiveRound(client, {
+      playerId: nextPlayerId,
+      wordId: pickedWord.id,
+      matchId,
+      rotationNumber: nextRotation,
+      difficultyTier: nextTier,
+    });
 
     await client.query("COMMIT");
   } catch (err) {

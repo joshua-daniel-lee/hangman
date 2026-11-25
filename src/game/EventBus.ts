@@ -1,7 +1,21 @@
 import type { AnimalAvatarId } from "@/shared/avatars";
-import type { RoundView } from "@/types/domain";
+import type { MatchMode, MatchView, Player, RoundView } from "@/types/domain";
+
+export type PhaserSceneMode =
+  | "start"
+  | "lobby"
+  | "handoff"
+  | "round"
+  | "winner";
 
 export interface StageStatePayload {
+  sceneMode: PhaserSceneMode;
+  hasResumableMatch?: boolean;
+  lobbyMode?: MatchMode;
+  lobbyPreviewName?: string;
+  lobbyPreviewAvatar?: AnimalAvatarId;
+  lobbyRoster?: Player[];
+  match: MatchView | null;
   round: RoundView | null;
   playerName: string;
   playerAvatar: AnimalAvatarId;
@@ -15,6 +29,14 @@ export interface HangmanEventMap {
   "letter-guess-requested": { letter: string };
   "duplicate-letter-pressed": { letter: string };
   "next-round-requested": Record<string, never>;
+  "reveal-word-requested": Record<string, never>;
+  "start-single-requested": Record<string, never>;
+  "start-multi-requested": Record<string, never>;
+  "resume-match-requested": Record<string, never>;
+  "open-add-word-requested": Record<string, never>;
+  "turn-handoff-ready": Record<string, never>;
+  "play-again-requested": Record<string, never>;
+  "go-home-requested": Record<string, never>;
 }
 
 type Listener<T> = (payload: T) => void;

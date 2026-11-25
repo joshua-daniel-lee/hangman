@@ -163,13 +163,13 @@ export function AddWordDialog({
         >
           <h1
             id={titleId}
-            style={{ margin: 0, fontSize: "24px", fontWeight: 500 }}
+            style={{ margin: 0, fontSize: "24px", fontWeight: 700 }}
           >
             Add a Word to the Word Bank
           </h1>
           <button
             type="button"
-            className="btn-pill btn-secondary"
+            className="btn-pill btn-outline"
             onClick={() => dialogRef.current?.close("cancel")}
           >
             Close
@@ -178,8 +178,8 @@ export function AddWordDialog({
 
         <p style={{ marginTop: 0, color: "var(--slate)", fontSize: "14px" }}>
           {activePlayer
-            ? `Adding as ${activePlayer.name} — PostgreSQL will save your Player ID as the author!`
-            : "Add a new 5 to 10 letter Word for future Rounds."}
+            ? `Adding a new Word as ${activePlayer.name} for future Rounds!`
+            : "Add a new 5 to 10 letter 3rd–5th grade Word for future Rounds!"}
         </p>
 
         <form onSubmit={handleSubmit} noValidate>
@@ -233,8 +233,8 @@ export function AddWordDialog({
           <div className="form-field">
             <label htmlFor={categoryId}>Category *</label>
             <span id={categoryHintId} className="field-hint">
-              Shown as a colorful clue badge during the Round (for example:
-              Space, Animals, Food).
+              Shown on the big Sunny Zoo signpost during the Round (for example:
+              Animals, Space, Food).
             </span>
             <input
               ref={categoryInputRef}
@@ -287,17 +287,17 @@ export function AddWordDialog({
           >
             <button
               type="button"
-              className="btn-pill btn-secondary"
+              className="btn-pill btn-outline"
               onClick={() => dialogRef.current?.close("cancel")}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="btn-pill btn-primary"
+              className="btn-pill btn-pink"
               disabled={isSaving}
             >
-              {isSaving ? "Saving to PostgreSQL..." : "Save Word to Bank"}
+              {isSaving ? "Saving Word..." : "Save Word to Bank"}
             </button>
           </div>
         </form>

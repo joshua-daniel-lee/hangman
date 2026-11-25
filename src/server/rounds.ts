@@ -1,4 +1,8 @@
 import type { PoolClient } from "pg";
+import {
+  getDifficultyTierMeta,
+  rotationToDifficultyTier,
+} from "@/shared/tiers";
 import { ValidationError } from "@/shared/validation";
 import type {
   DifficultyTier,
@@ -53,25 +57,16 @@ function toIso(value: Date | string | null): string | null {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function toTier(raw: number): DifficultyTier {
-  if (raw <= 1) return 1;
-  if (raw === 2) return 2;
-  return 3;
-}
-
 export function getTierBonus(tier: DifficultyTier): number {
-  if (tier === 1) return 0;
-  if (tier === 2) return 15;
-  return 30;
+  return getDifficultyTierMeta(tier).bonusPoints;
 }
 
 export function getTierWordLengthRange(tier: DifficultyTier): {
   minLen: number;
   maxLen: number;
 } {
-  if (tier === 1) return { minLen: 5, maxLen: 6 };
-  if (tier === 2) return { minLen: 7, maxLen: 8 };
-  return { minLen: 9, maxLen: 10 };
+  const { minLen, maxLen } = getDifficultyTierMeta(tier);
+  return { minLen, maxLen };
 }
 
 export function calculateWinPoints(
@@ -113,7 +108,7 @@ export function buildRoundView(
     playerId: row.player_id,
     matchId: row.match_id ?? null,
     rotationNumber: Number(row.rotation_number ?? 1),
-    difficultyTier: toTier(Number(row.difficulty_tier ?? 1)),
+    difficultyTier: rotationToDifficultyTier(Number(row.difficulty_tier ?? 1)),
     status: row.status,
     category: row.category,
     letterCount: Number(row.letter_count),
@@ -144,7 +139,7 @@ export async function fetchGuesses(
   return res.rows;
 }
 
-async function finalizeLostRound(
+export async function finalizeLostRound(
   client: PoolClient,
   options: {
     roundId: number;
@@ -173,6 +168,90 @@ async function finalizeLostRound(
   );
 
   return updatedRound.rows[0].finished_at;
+}
+
+export async function cleanupSupersededRoundsForPlayers(
+  client: PoolClient,
+  playerIds: number[],
+  excludeRoundId?: number
+): Promise<void> {
+  if (playerIds.length === 0) return;
+
+  const openRes = await client.query<{
+    id: number;
+    player_id: number;
+    wrong_guesses: number;
+    consecutive_misses: number;
+    guess_count: string;
+  }>(
+    `SELECT r.id, r.player_id, r.wrong_guesses, r.consecutive_misses,
+            COUNT(g.id)::text AS guess_count
+     FROM rounds r
+     LEFT JOIN guesses g ON g.round_id = r.id
+     WHERE r.player_id = ANY($1::int[])
+       AND r.status = 'in_progress'
+       AND ($2::int IS NULL OR r.id <> $2)
+     GROUP BY r.id`,
+    [playerIds, excludeRoundId ?? null]
+  );
+
+  for (const openRow of openRes.rows) {
+    if (Number(openRow.guess_count) === 0) {
+      await client.query(`DELETE FROM rounds WHERE id = $1`, [openRow.id]);
+    } else {
+      await finalizeLostRound(client, {
+        roundId: openRow.id,
+        playerId: openRow.player_id,
+        wrongGuesses: Number(openRow.wrong_guesses),
+        consecutiveMisses: Number(openRow.consecutive_misses),
+      });
+    }
+  }
+}
+
+export async function insertActiveRound(
+  client: PoolClient,
+  params: {
+    playerId: number;
+    wordId: number;
+    matchId: number | null;
+    rotationNumber: number;
+    difficultyTier: DifficultyTier;
+  }
+) {
+  const inserted = await client.query<{
+    id: number;
+    player_id: number;
+    word_id: number;
+    match_id: number | null;
+    rotation_number: number;
+    difficulty_tier: number;
+    status: RoundStatus;
+    wrong_guesses: number;
+    consecutive_misses: number;
+    hints_used: number;
+    points_earned: number;
+    started_at: Date | string;
+    finished_at: Date | string | null;
+  }>(
+    `INSERT INTO rounds (
+       player_id, word_id, match_id, rotation_number, difficulty_tier,
+       status, wrong_guesses, consecutive_misses, hints_used, points_earned
+     )
+     VALUES ($1, $2, $3, $4, $5, 'in_progress', 0, 0, 0, 0)
+     RETURNING id, player_id, word_id, match_id, rotation_number, difficulty_tier,
+               status, wrong_guesses, consecutive_misses, hints_used,
+               points_earned, started_at, finished_at`,
+    [
+      params.playerId,
+      params.wordId,
+      params.matchId,
+      params.rotationNumber,
+      params.difficultyTier,
+    ]
+  );
+
+  return inserted.rows[0];
 }
 
 export async function getActiveRoundForPlayer(
@@ -308,56 +387,28 @@ export async function startOrResumeRound(
       };
     }
 
-    // In solo play without an explicit tier, escalate smoothly based on past Rounds played:
-    // 1st Round -> Tier 1, 2nd Round -> Tier 2, 3rd+ Round -> Tier 3
     let tier: DifficultyTier = options?.difficultyTier ?? 1;
     let rotationNumber = options?.rotationNumber ?? 1;
     if (!options?.difficultyTier) {
-      const nextRoundNumber = player.roundsPlayed + 1;
-      rotationNumber = nextRoundNumber;
-      tier = nextRoundNumber <= 1 ? 1 : nextRoundNumber === 2 ? 2 : 3;
+      rotationNumber = player.roundsPlayed + 1;
+      tier = rotationToDifficultyTier(rotationNumber);
     }
 
     const pickedWord = await pickWordForPlayerAndTier(client, playerId, tier);
-
-    const insertRound = await client.query<{
-      id: number;
-      player_id: number;
-      word_id: number;
-      match_id: number | null;
-      rotation_number: number;
-      difficulty_tier: number;
-      status: RoundStatus;
-      wrong_guesses: number;
-      consecutive_misses: number;
-      hints_used: number;
-      points_earned: number;
-      started_at: Date | string;
-      finished_at: Date | string | null;
-    }>(
-      `INSERT INTO rounds (
-         player_id, word_id, match_id, rotation_number, difficulty_tier,
-         status, wrong_guesses, consecutive_misses, hints_used, points_earned
-       )
-       VALUES ($1, $2, $3, $4, $5, 'in_progress', 0, 0, 0, 0)
-       RETURNING id, player_id, word_id, match_id, rotation_number, difficulty_tier,
-                 status, wrong_guesses, consecutive_misses, hints_used,
-                 points_earned, started_at, finished_at`,
-      [
-        playerId,
-        pickedWord.id,
-        options?.matchId ?? null,
-        rotationNumber,
-        tier,
-      ]
-    );
+    const insertedRow = await insertActiveRound(client, {
+      playerId,
+      wordId: pickedWord.id,
+      matchId: options?.matchId ?? null,
+      rotationNumber,
+      difficultyTier: tier,
+    });
 
     await client.query("COMMIT");
 
     return {
       round: buildRoundView(
         {
-          ...insertRound.rows[0],
+          ...insertedRow,
           word: pickedWord.word,
           category: pickedWord.category,
           letter_count: pickedWord.letter_count,
@@ -421,7 +472,7 @@ export async function submitGuess(
 
     const row = roundRes.rows[0];
     playerId = row.player_id;
-    const tier = toTier(Number(row.difficulty_tier ?? 1));
+    const tier = rotationToDifficultyTier(Number(row.difficulty_tier ?? 1));
 
     if (row.status !== "in_progress") {
       throw new ValidationError(
@@ -510,7 +561,6 @@ export async function submitGuess(
           consecutiveMisses: nextConsecutiveMisses,
         });
       } else {
-        // Check 3-consecutive-misses Auto-Hint (when wrong_guesses < 6 and >= 2 unrevealed distinct letters remain)
         if (nextConsecutiveMisses >= 3) {
           const distinctSecretLetters = Array.from(new Set([...row.word]));
           const unrevealedLetters = distinctSecretLetters.filter(

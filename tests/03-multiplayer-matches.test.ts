@@ -1,10 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { POST as postPlayer } from "@/app/api/players/route";
-import { POST as postMatch } from "@/app/api/matches/route";
+import {
+  GET as getLatestMatch,
+  POST as postMatch,
+} from "@/app/api/matches/route";
 import {
   GET as getMatch,
   POST as postAdvanceMatch,
 } from "@/app/api/matches/[matchId]/route";
+import { POST as postPlayer } from "@/app/api/players/route";
+import { POST as postRound } from "@/app/api/rounds/route";
 import { POST as postGuess } from "@/app/api/rounds/[roundId]/guesses/route";
 import { POST as postReveal } from "@/app/api/rounds/[roundId]/reveal/route";
 import { seedWordBank } from "@/server/db/seed";
@@ -14,12 +18,12 @@ import {
   teardownTestDatabase,
 } from "./helpers/test-db";
 
-async function upsertPlayer(name: string, avatar: string) {
+async function upsertPlayer(name: string, avatar?: string) {
   const res = await postPlayer(
     new Request("http://localhost:8080/api/players", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, avatar }),
+      body: JSON.stringify(avatar ? { name, avatar } : { name }),
     })
   );
   return (await res.json()).player;
@@ -74,14 +78,20 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
     await teardownTestDatabase();
   });
 
-  test("validates Multiplayer roster size (2 to 6 distinct Players)", async () => {
-    const maya = await upsertPlayer("maya", "panda");
+  test("validates Multiplayer roster size (rejects <2, duplicate, and >6 Players)", async () => {
+    const roster = [];
+    for (let i = 1; i <= 7; i++) {
+      roster.push(await upsertPlayer(`player ${i}`, "panda"));
+    }
 
     const tooFew = await postMatch(
       new Request("http://localhost:8080/api/matches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "multiplayer", playerIds: [maya.id] }),
+        body: JSON.stringify({
+          mode: "multiplayer",
+          playerIds: [roster[0].id],
+        }),
       })
     );
     expect(tooFew.status).toBe(400);
@@ -92,11 +102,58 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "multiplayer",
-          playerIds: [maya.id, maya.id],
+          playerIds: [roster[0].id, roster[0].id],
         }),
       })
     );
     expect(dup.status).toBe(400);
+
+    const tooMany = await postMatch(
+      new Request("http://localhost:8080/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "multiplayer",
+          playerIds: roster.map((p) => p.id),
+        }),
+      })
+    );
+    expect(tooMany.status).toBe(400);
+  });
+
+  test("resumes an existing standalone in_progress Round in Single Player and restores active Match from GET /api/matches", async () => {
+    await seedWordBank([{ word: "TIGER", category: "Animals" }]);
+    const maya = await upsertPlayer("maya", "fox");
+
+    // Start a standalone Round and guess 'T'
+    const soloRoundRes = await postRound(
+      new Request("http://localhost:8080/api/rounds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId: maya.id }),
+      })
+    );
+    const soloRound = (await soloRoundRes.json()).round;
+    await guessAllLetters(soloRound.id, ["T"]);
+
+    // Launching Single Player Match attaches & resumes that exact Round instead of force-marking it lost!
+    const matchRes = await postMatch(
+      new Request("http://localhost:8080/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "single", playerIds: [maya.id] }),
+      })
+    );
+    expect(matchRes.status).toBe(201);
+    const matchBody = await matchRes.json();
+    expect(matchBody.match.activeRound.id).toBe(soloRound.id);
+    expect(matchBody.match.activeRound.maskedLetters[0]).toBe("T");
+
+    // GET /api/matches restores the active Match directly from PostgreSQL without client storage
+    const restoredRes = await getLatestMatch();
+    const restored = await restoredRes.json();
+    expect(restored.match.id).toBe(matchBody.match.id);
+    expect(restored.match.activeRound.id).toBe(soloRound.id);
   });
 
   test("rotates turns across 3 escalating difficulty rotations, tracks fair 0-based Match Score vs career Score, and resumes mid-Match", async () => {
@@ -120,7 +177,6 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
     const solo = await soloRes.json();
     await guessAllLetters(solo.match.activeRound.id, ["A", "P", "L", "E"]);
 
-    // Now start a 2-Player Multiplayer Match: both start at matchScore = 0!
     const createRes = await postMatch(
       new Request("http://localhost:8080/api/matches", {
         method: "POST",
@@ -161,7 +217,6 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
     expect(r1t1.body.match.currentPlayer.name).toBe("Sam");
     expect(r1t1.body.match.activeRound.letterCount).toBe(5);
 
-    // Verify GET /api/matches/[matchId] resumes exact mid-Match state
     const resumedRes = await getMatch(
       new Request(`http://localhost:8080/api/matches/${matchId}`),
       { params: Promise.resolve({ matchId: String(matchId) }) }
@@ -210,7 +265,6 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
       "L",
     ]);
 
-    // Advance after final Player of Rotation 3 -> Match completed, Sam wins with 80 + 115 + 150 = 345 Match Score!
     const completed = await advanceMatch(matchId);
     expect(completed.body.match.status).toBe("completed");
     expect(completed.body.match.winnerPlayerIds).toEqual([sam.id]);
@@ -219,5 +273,64 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
     );
     expect(samStanding.matchScore).toBe(345);
     expect(samStanding.careerScore).toBe(345);
+  });
+
+  test("awards shared Match Winner crowns when top Players tie after 3 rotations", async () => {
+    await seedWordBank([
+      { word: "APPLE", category: "Food" },
+      { word: "PANCAKE", category: "Food" },
+      { word: "PINEAPPLE", category: "Food" },
+    ]);
+
+    const maya = await upsertPlayer("maya", "panda");
+    const sam = await upsertPlayer("sam", "fox");
+
+    const createRes = await postMatch(
+      new Request("http://localhost:8080/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "multiplayer",
+          playerIds: [maya.id, sam.id],
+        }),
+      })
+    );
+    const created = await createRes.json();
+    const matchId = created.match.id;
+
+    // Rotation 1: both solve APPLE flawlessly (80 pts each)
+    await guessAllLetters(created.match.activeRound.id, ["A", "P", "L", "E"]);
+    const r1t1 = await advanceMatch(matchId);
+    await guessAllLetters(r1t1.body.match.activeRound.id, ["A", "P", "L", "E"]);
+
+    // Rotation 2: both reveal (0 pts each)
+    const r2t0 = await advanceMatch(matchId);
+    await revealRound(r2t0.body.match.activeRound.id);
+    const r2t1 = await advanceMatch(matchId);
+    await revealRound(r2t1.body.match.activeRound.id);
+
+    // Rotation 3: both solve PINEAPPLE flawlessly (150 pts each -> 230 tied Match Score!)
+    const r3t0 = await advanceMatch(matchId);
+    await guessAllLetters(r3t0.body.match.activeRound.id, [
+      "P",
+      "I",
+      "N",
+      "E",
+      "A",
+      "L",
+    ]);
+    const r3t1 = await advanceMatch(matchId);
+    await guessAllLetters(r3t1.body.match.activeRound.id, [
+      "P",
+      "I",
+      "N",
+      "E",
+      "A",
+      "L",
+    ]);
+
+    const completed = await advanceMatch(matchId);
+    expect(completed.body.match.status).toBe("completed");
+    expect(completed.body.match.winnerPlayerIds).toEqual([maya.id, sam.id]);
   });
 });

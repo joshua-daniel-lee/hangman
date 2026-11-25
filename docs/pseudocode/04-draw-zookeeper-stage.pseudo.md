@@ -15,7 +15,7 @@ WHEN wrong_guesses changes on the Sunny Zoo Stage:
        - Miss 3: Lagoon Teal Shirt & Khaki Vest
        - Miss 4: Left Waving Arm
        - Miss 5: Right Arm & Strawberry Pink Treat Bucket
-       - Miss 6: Safari Boots — the Zookeeper waves you back to your habitat!
+       - Miss 6: Safari Boots — the Zookeeper waves and guides your Animal Avatar home!
 ```
 
 ## Real TypeScript Code

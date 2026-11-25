@@ -27,10 +27,8 @@ export async function POST(
   context: { params: Promise<{ matchId: string }> }
 ): Promise<NextResponse> {
   try {
-    const { roundOrMatchId } = await context.params.then((p) => ({
-      roundOrMatchId: p.matchId,
-    }));
-    const result = await advanceMatchTurn(roundOrMatchId);
+    const { matchId } = await context.params;
+    const result = await advanceMatchTurn(matchId);
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof ValidationError) {
