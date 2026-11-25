@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hangman-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-hangman}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - hangman_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-hangman}"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  pgweb:
+    image: sosedoff/pgweb:0.16.2
+    container_name: hangman-pgweb
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGWEB_DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-hangman}?sslmode=disable
+    ports:
+      - "${PGWEB_PORT:-8082}:8081"
+
+volumes:
+  hangman_pgdata:
