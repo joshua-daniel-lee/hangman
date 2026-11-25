@@ -3,20 +3,18 @@ import {
   validateCandidateWord,
   validateCategoryName,
 } from "@/shared/validation";
-import type { TelemetryEnvelope, WordBankEntry } from "@/types/domain";
+import type { WordBankEntry } from "@/types/domain";
 import { getPool } from "./db/pool";
-import { XRayCollector } from "./db/xray";
 import { getPlayerById } from "./players";
 
 export async function addWordToBank(input: {
   word: unknown;
   category: unknown;
   playerId?: unknown;
-}): Promise<{ word: WordBankEntry; totalWords: number } & TelemetryEnvelope> {
+}): Promise<{ word: WordBankEntry; totalWords: number }> {
   const normalizedWord = validateCandidateWord(input.word);
   const normalizedCategory = validateCategoryName(input.category);
 
-  const xray = new XRayCollector();
   let authorId: number | null = null;
   let authorName: string | null = null;
 
@@ -25,7 +23,7 @@ export async function addWordToBank(input: {
     if (!Number.isInteger(parsedId) || parsedId <= 0) {
       throw new ValidationError("Invalid Player ID for Word author.");
     }
-    const player = await getPlayerById(parsedId, xray);
+    const player = await getPlayerById(parsedId);
     if (!player) {
       throw new ValidationError("Selected Player was not found.");
     }
@@ -44,19 +42,17 @@ export async function addWordToBank(input: {
   };
 
   try {
-    const res = await xray.query<typeof insertedRow>(pool, {
-      summary: `Inserted new ${normalizedWord.length}-letter Word "${normalizedWord}" (Category "${normalizedCategory}") into the words table${authorName ? ` credited to ${authorName}` : ""}!`,
-      tables: ["words"],
-      sql: `INSERT INTO words (word, category, letter_count, added_by_player_id)
-            VALUES ($1, $2, $3, $4)
-            RETURNING id, word, category, letter_count, added_by_player_id, created_at`,
-      params: [
+    const res = await pool.query<typeof insertedRow>(
+      `INSERT INTO words (word, category, letter_count, added_by_player_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, word, category, letter_count, added_by_player_id, created_at`,
+      [
         normalizedWord,
         normalizedCategory,
         normalizedWord.length,
         authorId,
-      ],
-    });
+      ]
+    );
     insertedRow = res.rows[0];
   } catch (err: unknown) {
     const pgCode = (err as { code?: string })?.code;
@@ -68,11 +64,9 @@ export async function addWordToBank(input: {
     throw err;
   }
 
-  const countRes = await xray.query<{ count: string }>(pool, {
-    summary: "Counted updated total Words in the Word Bank.",
-    tables: ["words"],
-    sql: "SELECT COUNT(*)::text AS count FROM words",
-  });
+  const countRes = await pool.query<{ count: string }>(
+    "SELECT COUNT(*)::text AS count FROM words"
+  );
 
   return {
     word: {
@@ -88,7 +82,5 @@ export async function addWordToBank(input: {
           : String(insertedRow.created_at),
     },
     totalWords: Number(countRes.rows[0]?.count ?? 0),
-    xrayEntries: xray.getEntries(),
-    activeRecipeId: "add-word-to-bank",
   };
 }

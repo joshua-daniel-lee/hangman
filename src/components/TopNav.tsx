@@ -1,93 +1,98 @@
 "use client";
 
-import type { Player } from "@/types/domain";
+import { useEffect, useState } from "react";
+import { gameAudio } from "@/game/audio/GameAudioManager";
+import type { MatchView } from "@/types/domain";
+import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
 
 interface TopNavProps {
-  activePlayer: Player | null;
-  pgwebUrl?: string;
-  onSwitchPlayer: () => void;
-  onOpenAddWord?: () => void;
-  showPseudocode?: boolean;
-  onTogglePseudocode?: () => void;
-  showXray?: boolean;
-  onToggleXray?: () => void;
+  activeMatch: MatchView | null;
+  isOnStartScreen: boolean;
+  onGoHome: () => void;
 }
 
 export function TopNav({
-  activePlayer,
-  pgwebUrl,
-  onSwitchPlayer,
-  onOpenAddWord,
-  showPseudocode,
-  onTogglePseudocode,
-  showXray,
-  onToggleXray,
+  activeMatch,
+  isOnStartScreen,
+  onGoHome,
 }: TopNavProps) {
+  const [audioState, setAudioState] = useState({
+    musicMuted: false,
+    sfxMuted: false,
+  });
+
+  useEffect(() => {
+    setAudioState(gameAudio.getState());
+    return gameAudio.subscribe(setAudioState);
+  }, []);
+
+  const currentPlayer = activeMatch?.currentPlayer ?? null;
+
   return (
     <header className="top-nav-header">
       <div className="container-inner top-nav-bar">
         <div className="brand-lockup">
-          <span className="brand-dot" aria-hidden="true" />
-          <span>Hangman Studio</span>
-          {activePlayer ? (
-            <span className="badge-pill badge-pink-soft">
-              Player: {activePlayer.name} · {activePlayer.score} pts
+          <span className="brand-badge-duo" aria-hidden="true">
+            <span className="dot-teal" />
+            <span className="dot-pink" />
+          </span>
+          <span>Zookeeper Hangman</span>
+
+          {activeMatch && activeMatch.status === "in_progress" && currentPlayer ? (
+            <span className="badge-pill badge-pink">
+              <AnimalAvatarIllustration avatar={currentPlayer.avatar} size={22} />
+              {activeMatch.mode === "multiplayer"
+                ? `Round ${activeMatch.currentRotation}/${activeMatch.totalRotations} · ${currentPlayer.name} (${currentPlayer.matchScore} pts)`
+                : `${currentPlayer.name} · ${currentPlayer.careerScore} pts`}
             </span>
           ) : null}
         </div>
 
         <nav aria-label="Primary" className="nav-actions">
-          {onTogglePseudocode ? (
+          {/* Stable labels + aria-pressed per modern-web-guidance motion/accessibility */}
+          <button
+            type="button"
+            className="btn-pill btn-outline"
+            aria-pressed={!audioState.musicMuted}
+            onClick={() => {
+              gameAudio.setMusicMuted(!audioState.musicMuted);
+            }}
+          >
+            <span aria-hidden="true">
+              {audioState.musicMuted ? "🔇" : "🎵"}
+            </span>{" "}
+            Music
+          </button>
+
+          <button
+            type="button"
+            className="btn-pill btn-outline"
+            aria-pressed={!audioState.sfxMuted}
+            onClick={() => {
+              const nextMuted = !audioState.sfxMuted;
+              gameAudio.setSfxMuted(nextMuted);
+              if (!nextMuted) {
+                gameAudio.playButtonPop();
+              }
+            }}
+          >
+            <span aria-hidden="true">
+              {audioState.sfxMuted ? "🔕" : "🔊"}
+            </span>{" "}
+            Sound Effects
+          </button>
+
+          {!isOnStartScreen ? (
             <button
               type="button"
-              className="btn-pill btn-secondary"
-              aria-pressed={Boolean(showPseudocode)}
-              onClick={onTogglePseudocode}
+              className="btn-pill btn-outline"
+              onClick={() => {
+                gameAudio.playButtonPop();
+                onGoHome();
+              }}
             >
-              Pseudocode
+              ← Start Screen
             </button>
-          ) : null}
-
-          {onToggleXray ? (
-            <button
-              type="button"
-              className="btn-pill btn-secondary"
-              aria-pressed={Boolean(showXray)}
-              onClick={onToggleXray}
-            >
-              Database X-Ray
-            </button>
-          ) : null}
-
-          {activePlayer && onOpenAddWord ? (
-            <button
-              type="button"
-              className="btn-pill btn-primary"
-              onClick={onOpenAddWord}
-            >
-              + Add Word
-            </button>
-          ) : null}
-
-          {activePlayer ? (
-            <button
-              type="button"
-              className="btn-pill btn-secondary"
-              onClick={onSwitchPlayer}
-            >
-              Switch Player
-            </button>
-          ) : null}
-
-          {pgwebUrl ? (
-            <a
-              href={pgwebUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-pill btn-secondary"
-            >
-              Open Database GUI (pgweb) ↗
-            </a>
           ) : null}
         </nav>
       </div>

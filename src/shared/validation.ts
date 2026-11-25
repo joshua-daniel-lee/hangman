@@ -1,3 +1,9 @@
+import {
+  ANIMAL_AVATAR_IDS,
+  isAnimalAvatarId,
+  type AnimalAvatarId,
+} from "./avatars";
+
 export class ValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -35,6 +41,20 @@ export function getPlayerNameError(rawName: string): string | null {
   } catch (err) {
     return err instanceof ValidationError ? err.message : "Invalid Player name.";
   }
+}
+
+export function validateOptionalAvatar(
+  rawAvatar: unknown
+): AnimalAvatarId | undefined {
+  if (rawAvatar === undefined || rawAvatar === null || rawAvatar === "") {
+    return undefined;
+  }
+  if (!isAnimalAvatarId(rawAvatar)) {
+    throw new ValidationError(
+      `Please choose one of the 8 Animal Avatars (${ANIMAL_AVATAR_IDS.join(", ")}).`
+    );
+  }
+  return rawAvatar;
 }
 
 export function validateCandidateWord(rawWord: unknown): string {

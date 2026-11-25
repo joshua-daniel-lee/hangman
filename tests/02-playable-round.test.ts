@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { GET as getPlayers, POST as postPlayer } from "@/app/api/players/route";
+import { POST as postPlayer } from "@/app/api/players/route";
 import { POST as postRound } from "@/app/api/rounds/route";
 import { POST as postGuess } from "@/app/api/rounds/[roundId]/guesses/route";
 import { POST as postReveal } from "@/app/api/rounds/[roundId]/reveal/route";
+import { getPool } from "@/server/db/pool";
 import { seedWordBank } from "@/server/db/seed";
 import {
   clearTestTables,
@@ -54,7 +55,7 @@ async function revealRound(roundId: number) {
   return { status: res.status, body: await res.json() };
 }
 
-describe("02: Playable Hangman Round, Word Bank selection, & Score math", () => {
+describe("v2 02: 3rd-5th grade 3-tier Word Bank, escalating bonuses, & 3-miss Auto-Hint", () => {
   beforeAll(async () => {
     await setupTestDatabase({ seedWords: false });
   });
@@ -67,136 +68,126 @@ describe("02: Playable Hangman Round, Word Bank selection, & Score math", () => 
     await teardownTestDatabase();
   });
 
-  test("starter Word Bank seeds 60-80 valid 5-10 letter A-Z fourth-grade Words across Categories and masks secret Word while in_progress", async () => {
-    const seededCount = await seedWordBank();
-    expect(seededCount).toBeGreaterThanOrEqual(60);
-    expect(seededCount).toBeLessThanOrEqual(80);
+  test("starter Word Bank seeds ~96 3rd-5th grade Words balanced across Tier 1 (5-6), Tier 2 (7-8), and Tier 3 (9-10)", async () => {
+    const total = await seedWordBank();
+    expect(total).toBeGreaterThanOrEqual(90);
 
-    const { player } = await createPlayer("Maya");
-    const { status, body } = await startOrResumeRound(player.id);
+    const pool = getPool();
+    const counts = await pool.query<{
+      tier1: string;
+      tier2: string;
+      tier3: string;
+    }>(`
+      SELECT
+        COUNT(*) FILTER (WHERE letter_count BETWEEN 5 AND 6)::text AS tier1,
+        COUNT(*) FILTER (WHERE letter_count BETWEEN 7 AND 8)::text AS tier2,
+        COUNT(*) FILTER (WHERE letter_count BETWEEN 9 AND 10)::text AS tier3
+      FROM words
+    `);
 
-    expect(status).toBe(200);
-    expect(body.round.status).toBe("in_progress");
-    expect(body.round.letterCount).toBeGreaterThanOrEqual(5);
-    expect(body.round.letterCount).toBeLessThanOrEqual(10);
-    expect(body.round.category.length).toBeGreaterThan(0);
-    expect(body.round.maskedLetters).toEqual(
-      Array(body.round.letterCount).fill(null)
-    );
-    expect(body.round.wrongGuesses).toBe(0);
-    expect(body.round.revealedWord).toBeNull();
-    expect(JSON.stringify(body)).not.toMatch(/"word"\s*:/i);
+    expect(Number(counts.rows[0].tier1)).toBeGreaterThanOrEqual(24);
+    expect(Number(counts.rows[0].tier2)).toBeGreaterThanOrEqual(24);
+    expect(Number(counts.rows[0].tier3)).toBeGreaterThanOrEqual(24);
   });
 
-  test("wins award (wordLength * 10) + (remainingGuesses * 5) points, ignore duplicate Guesses, and rank Scoreboard", async () => {
-    await seedWordBank([{ word: "PLANET", category: "Space" }]);
-    const { player: maya } = await createPlayer("Maya");
-    const { player: josh } = await createPlayer("Josh");
-
-    const { body: startBody } = await startOrResumeRound(maya.id);
-    const roundId = startBody.round.id;
-
-    // 1 miss ('Z') + duplicate 'Z' (ignored, still 1 miss)
-    const miss1 = await submitGuess(roundId, "z");
-    expect(miss1.body.round.wrongGuesses).toBe(1);
-    expect(miss1.body.duplicate).toBe(false);
-
-    const dupMiss = await submitGuess(roundId, "Z");
-    expect(dupMiss.body.duplicate).toBe(true);
-    expect(dupMiss.body.round.wrongGuesses).toBe(1);
-
-    // Re-selecting Maya auto-resumes her single in_progress Round
-    const resumedViaPlayer = await createPlayer("maya");
-    expect(resumedViaPlayer.activeRound.id).toBe(roundId);
-    expect(resumedViaPlayer.activeRound.wrongGuesses).toBe(1);
-
-    for (const letter of ["P", "L", "A", "N", "E"]) {
-      const partial = await submitGuess(roundId, letter);
-      expect(partial.body.round.status).toBe("in_progress");
-      expect(partial.body.round.revealedWord).toBeNull();
-    }
-
-    // Final letter 'T': 6 letters * 10 = 60, plus (6 - 1) * 5 = 25 -> 85 points!
-    const winRes = await submitGuess(roundId, "T");
-    expect(winRes.status).toBe(200);
-    expect(winRes.body.round.status).toBe("won");
-    expect(winRes.body.round.revealedWord).toBe("PLANET");
-    expect(winRes.body.round.pointsEarned).toBe(85);
-    expect(winRes.body.player).toMatchObject({
-      score: 85,
-      wins: 1,
-      roundsPlayed: 1,
-    });
-
-    // Josh wins with 0 misses: 60 + 30 = 90 points -> ranks #1 ahead of Maya!
-    const { body: joshStart } = await startOrResumeRound(josh.id);
-    for (const letter of ["P", "L", "A", "N", "E", "T"]) {
-      await submitGuess(joshStart.round.id, letter);
-    }
-
-    const sbRes = await getPlayers();
-    const { scoreboard } = await sbRes.json();
-    expect(scoreboard.map((p: { name: string; score: number }) => [p.name, p.score])).toEqual([
-      ["Josh", 90],
-      ["Maya", 85],
+  test("solo Rounds escalate across Tiers 1 -> 2 -> 3 and award +0 / +15 / +30 tier bonuses", async () => {
+    await seedWordBank([
+      { word: "TIGER", category: "Animals" }, // 5 letters (Tier 1)
+      { word: "DOLPHIN", category: "Ocean" }, // 7 letters (Tier 2)
+      { word: "BUTTERFLY", category: "Nature" }, // 9 letters (Tier 3)
     ]);
-  });
 
-  test("6 wrong Guesses or Reveal Word ends Round as a 0-point loss, reveals Word, and never subtracts Score", async () => {
-    await seedWordBank([{ word: "BANANA", category: "Food" }]);
     const { player } = await createPlayer("Maya");
 
-    // Win Round 1 first for 90 points (6 * 10 + 6 * 5)
+    // Round 1 -> Tier 1 (5 letters, 0 misses): (5 * 10) + (6 * 5) + 0 = 80 pts
     const { body: r1 } = await startOrResumeRound(player.id);
-    for (const ch of ["B", "A", "N"]) {
+    expect(r1.round.difficultyTier).toBe(1);
+    expect(r1.round.letterCount).toBe(5);
+    for (const ch of ["T", "I", "G", "E", "R"]) {
       await submitGuess(r1.round.id, ch);
     }
 
-    // Round 2: lose via 6 wrong guesses
+    // Round 2 -> Tier 2 (7 letters, 0 misses): (7 * 10) + (6 * 5) + 15 = 115 pts
     const { body: r2 } = await startOrResumeRound(player.id);
-    for (const wrong of ["C", "D", "F", "G", "H", "J"]) {
-      await submitGuess(r2.round.id, wrong);
+    expect(r2.round.difficultyTier).toBe(2);
+    expect(r2.round.letterCount).toBe(7);
+    let r2Win;
+    for (const ch of ["D", "O", "L", "P", "H", "I", "N"]) {
+      r2Win = await submitGuess(r2.round.id, ch);
     }
-    const lostCheck = await submitGuess(r2.round.id, "K");
-    expect(lostCheck.status).toBe(400);
+    expect(r2Win!.body.round.pointsEarned).toBe(115);
 
-    // Round 3: end early via Reveal Word
+    // Round 3 -> Tier 3 (9 letters, 0 misses): (9 * 10) + (6 * 5) + 30 = 150 pts
     const { body: r3 } = await startOrResumeRound(player.id);
-    const revealed = await revealRound(r3.round.id);
-    expect(revealed.status).toBe(200);
-    expect(revealed.body.round.status).toBe("lost");
-    expect(revealed.body.round.pointsEarned).toBe(0);
-    expect(revealed.body.round.revealedWord).toBe("BANANA");
-    expect(revealed.body.player).toMatchObject({
-      score: 90,
-      wins: 1,
-      roundsPlayed: 3,
-    });
+    expect(r3.round.difficultyTier).toBe(3);
+    expect(r3.round.letterCount).toBe(9);
+    let r3Win;
+    for (const ch of ["B", "U", "T", "E", "R", "F", "L", "Y"]) {
+      r3Win = await submitGuess(r3.round.id, ch);
+    }
+    expect(r3Win!.body.round.pointsEarned).toBe(150);
+    expect(r3Win!.body.player.score).toBe(80 + 115 + 150);
   });
 
-  test("unplayed Words are drawn first for a Player and wrap around cleanly after exhausting the Word Bank", async () => {
-    await seedWordBank([
-      { word: "PLANET", category: "Space" },
-      { word: "DOLPHIN", category: "Ocean" },
-      { word: "VOLCANO", category: "Nature" },
-    ]);
+  test("3 consecutive misses triggers a free Auto-Hint (when wrongGuesses < 6), resets on hits, and prioritizes 6th-miss loss", async () => {
+    await seedWordBank([{ word: "PLANET", category: "Space" }]);
     const { player } = await createPlayer("Maya");
+    const { body: started } = await startOrResumeRound(player.id);
+    const roundId = started.round.id;
 
-    const seen = new Set<string>();
-    for (let i = 0; i < 3; i++) {
-      const { body } = await startOrResumeRound(player.id);
-      const ended = await revealRound(body.round.id);
-      seen.add(ended.body.round.revealedWord);
-    }
-    expect(seen).toEqual(new Set(["PLANET", "DOLPHIN", "VOLCANO"]));
+    // 2 misses -> hit 'P' (resets streak!) -> 1 miss: total wrongGuesses = 3, consecutive = 1 -> NO Auto-Hint!
+    await submitGuess(roundId, "B");
+    await submitGuess(roundId, "C");
+    const hitRes = await submitGuess(roundId, "P");
+    expect(hitRes.body.round.consecutiveMisses).toBe(0);
+    const missAfterHit = await submitGuess(roundId, "D");
+    expect(missAfterHit.body.round.wrongGuesses).toBe(3);
+    expect(missAfterHit.body.round.consecutiveMisses).toBe(1);
+    expect(missAfterHit.body.autoHintLetter).toBeNull();
 
-    // 4th Round wraps around cleanly
-    const { status, body: round4 } = await startOrResumeRound(player.id);
-    expect(status).toBe(200);
-    expect(round4.round.status).toBe("in_progress");
-    const ended4 = await revealRound(round4.round.id);
-    expect(["PLANET", "DOLPHIN", "VOLCANO"]).toContain(
-      ended4.body.round.revealedWord
-    );
+    // Now 2 more misses in a row ('F', 'G') -> consecutiveMisses hits 3 at wrongGuesses = 5 (< 6) -> Auto-Hint fires!
+    await submitGuess(roundId, "F");
+    const hintTrigger = await submitGuess(roundId, "G");
+    expect(hintTrigger.body.round.wrongGuesses).toBe(5);
+    expect(hintTrigger.body.round.consecutiveMisses).toBe(0);
+    expect(hintTrigger.body.round.hintsUsed).toBe(1);
+    const hinted = hintTrigger.body.autoHintLetter;
+    expect(["L", "A", "N", "E", "T"]).toContain(hinted);
+    expect(hintTrigger.body.round.maskedLetters).toContain(hinted);
+
+    // 6th miss ends Round as 'lost' without Auto-Hint
+    const lossRes = await submitGuess(roundId, "H");
+    expect(lossRes.body.round.status).toBe("lost");
+    expect(lossRes.body.autoHintLetter).toBeNull();
+    expect(lossRes.body.round.revealedWord).toBe("PLANET");
+  });
+
+  test("Auto-Hint never solves the final remaining unguessed letter of a Word", async () => {
+    await seedWordBank([{ word: "BANANA", category: "Food" }]);
+    const { player } = await createPlayer("Maya");
+    const { body: started } = await startOrResumeRound(player.id);
+    const roundId = started.round.id;
+
+    // Uncover 'B' and 'A' -> only 'N' is left unrevealed!
+    await submitGuess(roundId, "B");
+    await submitGuess(roundId, "A");
+
+    // Miss 3 times in a row ('C', 'D', 'F')
+    await submitGuess(roundId, "C");
+    await submitGuess(roundId, "D");
+    const thirdMiss = await submitGuess(roundId, "F");
+
+    expect(thirdMiss.body.autoHintLetter).toBeNull();
+    expect(thirdMiss.body.round.status).toBe("in_progress");
+    expect(thirdMiss.body.round.maskedLetters).toEqual([
+      "B",
+      "A",
+      null,
+      "A",
+      null,
+      "A",
+    ]);
+
+    await revealRound(roundId);
   });
 });

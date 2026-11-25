@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Hangman Studio | Phaser + PostgreSQL Learning Game",
+  title: "Zookeeper Hangman! | Sunny Zoo Word Game",
   description:
-    "Fourth-grade Hangman built with Phaser 3, Next.js, paired Pseudocode, and live PostgreSQL X-Ray.",
+    "Bright Light-Mode Phaser 3 Hangman adventure with Animal Avatars, Zookeeper Auto-Hints, Music, and Pass-and-Play Multiplayer.",
 };
 
 export default function RootLayout({
@@ -22,7 +22,7 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
       </head>

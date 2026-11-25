@@ -1,11 +1,19 @@
+import type { AnimalAvatarId } from "@/shared/avatars";
 import type { RoundView } from "@/types/domain";
+
+export interface StageStatePayload {
+  round: RoundView | null;
+  playerName: string;
+  playerAvatar: AnimalAvatarId;
+  autoHintLetter?: string | null;
+  nextActionLabel?: string;
+}
 
 export interface HangmanEventMap {
   "current-scene-ready": unknown;
-  "round-state-updated": RoundView | null;
+  "stage-state-updated": StageStatePayload;
   "letter-guess-requested": { letter: string };
   "duplicate-letter-pressed": { letter: string };
-  "gallows-miss-animated": { wrongGuesses: number };
   "next-round-requested": Record<string, never>;
 }
 

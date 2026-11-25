@@ -2,172 +2,159 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AddWordDialog } from "@/components/AddWordDialog";
-import { DatabaseXRayDrawer } from "@/components/DatabaseXRayDrawer";
-import { PlayerPickerScoreboard } from "@/components/PlayerPickerScoreboard";
-import { PseudocodeDrawer } from "@/components/PseudocodeDrawer";
+import { MatchLobbyView } from "@/components/MatchLobbyView";
+import { MatchWinnerView } from "@/components/MatchWinnerView";
 import { RoundStageCard } from "@/components/RoundStageCard";
 import { ScoreboardCard } from "@/components/ScoreboardCard";
+import { StartScreenView } from "@/components/StartScreenView";
 import { TopNav } from "@/components/TopNav";
+import { TurnHandoffCard } from "@/components/TurnHandoffCard";
+import { gameAudio } from "@/game/audio/GameAudioManager";
 import { EventBus } from "@/game/EventBus";
-import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
-import type {
-  DatabaseXRayEntry,
-  Player,
-  RoundView,
-  TelemetryEnvelope,
-} from "@/types/domain";
+import type { AnimalAvatarId } from "@/shared/avatars";
+import type { MatchMode, MatchView, Player } from "@/types/domain";
 
-const PGWEB_URL =
-  process.env.NEXT_PUBLIC_PGWEB_URL ??
-  (process.env.NODE_ENV === "development"
-    ? "http://localhost:8081"
-    : undefined);
+const ACTIVE_MATCH_STORAGE_KEY = "hangman:activeMatchId";
 
-const ACTIVE_PLAYER_STORAGE_KEY = "hangman:activePlayerName";
+type ScreenState = "start" | "lobby-single" | "lobby-multi" | "match";
 
 export default function HomePage() {
+  const [screen, setScreen] = useState<ScreenState>("start");
   const [scoreboard, setScoreboard] = useState<Player[]>([]);
-  const [activePlayer, setActivePlayer] = useState<Player | null>(null);
-  const [currentRound, setCurrentRound] = useState<RoundView | null>(null);
-
-  const [showPseudocode, setShowPseudocode] = useState(true);
-  const [showXray, setShowXray] = useState(true);
-  const [addWordOpen, setAddWordOpen] = useState(false);
-
-  const [activeRecipeId, setActiveRecipeId] = useState<PseudocodeRecipeId>(
-    "select-or-create-player"
+  const [activeMatch, setActiveMatch] = useState<MatchView | null>(null);
+  const [showTurnHandoff, setShowTurnHandoff] = useState(false);
+  const [lastAutoHintLetter, setLastAutoHintLetter] = useState<string | null>(
+    null
   );
-  const [xrayEntries, setXrayEntries] = useState<DatabaseXRayEntry[]>([]);
-
+  const [addWordOpen, setAddWordOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
 
-  const applyTelemetry = useCallback(
-    (
-      payload: Partial<TelemetryEnvelope>,
-      options?: { preserveRecipeHighlight?: boolean }
-    ) => {
-      if (Array.isArray(payload.xrayEntries) && payload.xrayEntries.length > 0) {
-        setXrayEntries((prev) => [...prev, ...payload.xrayEntries!]);
-      }
-      if (!options?.preserveRecipeHighlight && payload.activeRecipeId) {
-        setActiveRecipeId(payload.activeRecipeId);
-      }
-    },
-    []
-  );
+  const refreshScoreboard = useCallback(async () => {
+    const res = await fetch("/api/players");
+    const data = await res.json();
+    if (Array.isArray(data.scoreboard)) {
+      setScoreboard(data.scoreboard);
+    }
+  }, []);
 
-  const startOrResumeRoundFor = useCallback(
-    async (
-      playerId: number,
-      options?: { preserveRecipeHighlight?: boolean }
-    ) => {
-      setIsBusy(true);
-      try {
-        const res = await fetch("/api/rounds", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ playerId }),
-        });
-        const data = await res.json();
-        if (res.ok && data.round) {
-          setCurrentRound(data.round);
-          applyTelemetry(data, options);
-          setAnnouncement(
-            data.resumed
-              ? `Resumed your Round in category ${data.round.category}.`
-              : `Started a new ${data.round.letterCount}-letter Round in category ${data.round.category}.`
-          );
-        }
-      } finally {
-        setIsBusy(false);
-      }
-    },
-    [applyTelemetry]
-  );
-
-  const selectPlayerByName = useCallback(
-    async (
-      name: string,
-      options?: { isAutoRestore?: boolean }
-    ): Promise<string | null> => {
-      setIsBusy(true);
-      try {
-        const res = await fetch("/api/players", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          return data.error ?? "Could not select Player.";
-        }
-
-        setActivePlayer(data.player);
-        setScoreboard(data.scoreboard);
-        applyTelemetry(data);
-
-        try {
-          window.sessionStorage.setItem(
-            ACTIVE_PLAYER_STORAGE_KEY,
-            data.player.name
-          );
-        } catch {
-          // Ignore storage restrictions
-        }
-
-        if (data.activeRound) {
-          setCurrentRound(data.activeRound);
-          setAnnouncement(
-            `Welcome back ${data.player.name}! Resumed your unfinished Round.`
-          );
-        } else {
-          // Keep "select-or-create-player" highlighted when the Player just picked their name!
-          await startOrResumeRoundFor(data.player.id, {
-            preserveRecipeHighlight: !options?.isAutoRestore,
-          });
-        }
-        return null;
-      } catch {
-        return "Network error while connecting to Hangman server.";
-      } finally {
-        setIsBusy(false);
-      }
-    },
-    [applyTelemetry, startOrResumeRoundFor]
-  );
-
-  // Initial load: restore active Player across browser refresh if present, else fetch Scoreboard
+  // Restore in-progress Match on refresh if saved, and load family Scoreboard
   useEffect(() => {
-    let savedName: string | null = null;
+    void refreshScoreboard().catch(() => undefined);
+
+    let savedMatchId: string | null = null;
     try {
-      savedName = window.sessionStorage.getItem(ACTIVE_PLAYER_STORAGE_KEY);
+      savedMatchId = window.sessionStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
     } catch {
-      savedName = null;
+      savedMatchId = null;
     }
 
-    if (savedName) {
-      void selectPlayerByName(savedName, { isAutoRestore: true });
-      return;
+    if (savedMatchId) {
+      void fetch(`/api/matches/${savedMatchId}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.match) {
+            setActiveMatch(data.match);
+            setScreen("match");
+            setAnnouncement(
+              `Resumed ${data.match.currentPlayer.name}'s turn!`
+            );
+          }
+        })
+        .catch(() => undefined);
     }
+  }, [refreshScoreboard]);
 
-    void fetch("/api/players")
-      .then((r) => r.json())
-      .then((playerData) => {
-        if (Array.isArray(playerData.scoreboard)) {
-          setScoreboard(playerData.scoreboard);
-        }
-        applyTelemetry(playerData);
-      })
-      .catch(() => undefined);
-  }, [applyTelemetry, selectPlayerByName]);
+  const handleUpsertPlayer = async (
+    name: string,
+    avatar: AnimalAvatarId
+  ): Promise<{ player?: Player; error?: string }> => {
+    setIsBusy(true);
+    try {
+      const res = await fetch("/api/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, avatar }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { error: data.error ?? "Could not save Player." };
+      }
+      if (Array.isArray(data.scoreboard)) {
+        setScoreboard(data.scoreboard);
+      }
+      return { player: data.player };
+    } catch {
+      return { error: "Network error connecting to server." };
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const launchMatch = async (
+    mode: MatchMode,
+    playerIds: number[]
+  ): Promise<string | null> => {
+    setIsBusy(true);
+    try {
+      const res = await fetch("/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, playerIds }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return data.error ?? "Could not launch Match.";
+      }
+
+      setActiveMatch(data.match);
+      if (Array.isArray(data.scoreboard)) {
+        setScoreboard(data.scoreboard);
+      }
+      setLastAutoHintLetter(null);
+      setShowTurnHandoff(mode === "multiplayer");
+      setScreen("match");
+
+      try {
+        window.sessionStorage.setItem(
+          ACTIVE_MATCH_STORAGE_KEY,
+          String(data.match.id)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+
+      setAnnouncement(
+        mode === "multiplayer"
+          ? `Multiplayer Match started! Up first: ${data.match.currentPlayer.name}.`
+          : `Started Round 1 for ${data.match.currentPlayer.name}!`
+      );
+      return null;
+    } catch {
+      return "Network error while starting Match.";
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const syncMatchSnapshot = useCallback(async (matchId: number) => {
+    const res = await fetch(`/api/matches/${matchId}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.match) {
+        setActiveMatch(data.match);
+      }
+    }
+  }, []);
 
   const handleSubmitLetter = useCallback(
     async (letter: string) => {
-      if (!currentRound || currentRound.status !== "in_progress") return;
+      const round = activeMatch?.activeRound;
+      if (!activeMatch || !round || round.status !== "in_progress") return;
+
       setIsBusy(true);
       try {
-        const res = await fetch(`/api/rounds/${currentRound.id}/guesses`, {
+        const res = await fetch(`/api/rounds/${round.id}/guesses`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ letter }),
@@ -175,54 +162,125 @@ export default function HomePage() {
         const data = await res.json();
         if (!res.ok) return;
 
-        applyTelemetry(data);
-
         if (data.duplicate) {
           EventBus.emit("duplicate-letter-pressed", { letter });
           return;
         }
 
-        setCurrentRound(data.round);
-        setActivePlayer(data.player);
-        setScoreboard(data.scoreboard);
-
-        if (data.round.status === "won") {
-          setAnnouncement(
-            `You won! The Word was ${data.round.revealedWord}. Plus ${data.round.pointsEarned} points!`
-          );
-        } else if (data.round.status === "lost") {
-          setAnnouncement(
-            `Round over! The Word was ${data.round.revealedWord}.`
-          );
+        const updatedRound = data.round;
+        setLastAutoHintLetter(data.autoHintLetter ?? null);
+        if (Array.isArray(data.scoreboard)) {
+          setScoreboard(data.scoreboard);
         }
+
+        // Play responsive audio feedback!
+        if (updatedRound.status === "won") {
+          gameAudio.playRoundWin();
+          setAnnouncement(
+            `Woohoo! ${activeMatch.currentPlayer.name} solved ${updatedRound.revealedWord} for ${updatedRound.pointsEarned} points!`
+          );
+        } else if (updatedRound.status === "lost") {
+          gameAudio.playRoundLoss();
+          setAnnouncement(
+            `Round over! The secret Word was ${updatedRound.revealedWord}.`
+          );
+        } else if (data.autoHintLetter) {
+          gameAudio.playAutoHint();
+          setAnnouncement(
+            `Zookeeper Auto-Hint revealed letter ${data.autoHintLetter}!`
+          );
+        } else {
+          const latest =
+            updatedRound.guessedLetters[updatedRound.guessedLetters.length - 1];
+          if (latest?.isCorrect) {
+            const hitsSoFar = updatedRound.guessedLetters.filter(
+              (g: { isCorrect: boolean }) => g.isCorrect
+            ).length;
+            gameAudio.playLetterHit(hitsSoFar);
+          } else {
+            gameAudio.playLetterMiss();
+          }
+        }
+
+        await syncMatchSnapshot(activeMatch.id);
       } finally {
         setIsBusy(false);
       }
     },
-    [applyTelemetry, currentRound]
+    [activeMatch, syncMatchSnapshot]
   );
 
   const handleRevealWord = useCallback(async () => {
-    if (!currentRound || currentRound.status !== "in_progress") return;
+    const round = activeMatch?.activeRound;
+    if (!activeMatch || !round || round.status !== "in_progress") return;
+
     setIsBusy(true);
     try {
-      const res = await fetch(`/api/rounds/${currentRound.id}/reveal`, {
+      const res = await fetch(`/api/rounds/${round.id}/reveal`, {
         method: "POST",
       });
       const data = await res.json();
       if (res.ok) {
-        setCurrentRound(data.round);
-        setActivePlayer(data.player);
+        gameAudio.playRoundLoss();
+        setLastAutoHintLetter(null);
+        if (Array.isArray(data.scoreboard)) {
+          setScoreboard(data.scoreboard);
+        }
+        await syncMatchSnapshot(activeMatch.id);
+        setAnnouncement(`Revealed Word: ${data.round.revealedWord}.`);
+      }
+    } finally {
+      setIsBusy(false);
+    }
+  }, [activeMatch, syncMatchSnapshot]);
+
+  const handleAdvanceNext = useCallback(async () => {
+    if (!activeMatch) return;
+    setIsBusy(true);
+    try {
+      const res = await fetch(`/api/matches/${activeMatch.id}`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) return;
+
+      setLastAutoHintLetter(null);
+      setActiveMatch(data.match);
+      if (Array.isArray(data.scoreboard)) {
         setScoreboard(data.scoreboard);
-        applyTelemetry(data);
+      }
+
+      if (data.match.status === "completed") {
+        gameAudio.playMatchWinner();
+        setShowTurnHandoff(false);
+        setAnnouncement("Multiplayer Match complete! Check out the winners!");
+      } else if (data.match.mode === "multiplayer") {
+        gameAudio.playTurnHandoff();
+        setShowTurnHandoff(true);
+        setAnnouncement(`Up next: ${data.match.currentPlayer.name}!`);
+      } else {
+        setShowTurnHandoff(false);
         setAnnouncement(
-          `Word revealed: ${data.round.revealedWord}. Ready for a new Round!`
+          `Started Round ${data.match.currentRotation} in category ${data.match.activeRound?.category ?? ""}!`
         );
       }
     } finally {
       setIsBusy(false);
     }
-  }, [applyTelemetry, currentRound]);
+  }, [activeMatch]);
+
+  const handleGoHome = () => {
+    try {
+      window.sessionStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setActiveMatch(null);
+    setShowTurnHandoff(false);
+    setLastAutoHintLetter(null);
+    setScreen("start");
+    void refreshScoreboard();
+  };
 
   const handleAddWord = async (payload: {
     word: string;
@@ -234,42 +292,24 @@ export default function HomePage() {
       body: JSON.stringify({
         word: payload.word,
         category: payload.category,
-        playerId: activePlayer?.id ?? null,
+        playerId: activeMatch?.currentPlayer?.playerId ?? null,
       }),
     });
     const data = await res.json();
     if (!res.ok) {
       return data.error ?? "Could not save Word.";
     }
-
-    applyTelemetry(data);
+    gameAudio.playRoundWin();
     setAnnouncement(
       `Added "${data.word.word}" (${data.word.category}) to the Word Bank!`
     );
     return null;
   };
 
-  const handleSwitchPlayer = () => {
-    try {
-      window.sessionStorage.removeItem(ACTIVE_PLAYER_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-    setActivePlayer(null);
-    setCurrentRound(null);
-  };
-
-  const hasLearningSidebar = showPseudocode || showXray;
-  const learningSidebar = hasLearningSidebar ? (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      {showPseudocode ? (
-        <PseudocodeDrawer activeRecipeId={activeRecipeId} />
-      ) : null}
-      {showXray ? (
-        <DatabaseXRayDrawer entries={xrayEntries} pgwebUrl={PGWEB_URL} />
-      ) : null}
-    </div>
-  ) : null;
+  const activePlayerForDialog: Player | null = activeMatch?.currentPlayer
+    ? scoreboard.find((p) => p.id === activeMatch.currentPlayer.playerId) ??
+      null
+    : null;
 
   return (
     <>
@@ -278,90 +318,99 @@ export default function HomePage() {
       </div>
 
       <TopNav
-        activePlayer={activePlayer}
-        pgwebUrl={PGWEB_URL}
-        onSwitchPlayer={handleSwitchPlayer}
-        onOpenAddWord={() => setAddWordOpen(true)}
-        showPseudocode={showPseudocode}
-        onTogglePseudocode={() => setShowPseudocode((v) => !v)}
-        showXray={showXray}
-        onToggleXray={() => setShowXray((v) => !v)}
+        activeMatch={activeMatch}
+        isOnStartScreen={screen === "start"}
+        onGoHome={handleGoHome}
       />
 
-      <main id="main-content">
-        <section className="hero-band-dark">
-          <div className="container-inner">
-            <p className="hero-eyebrow">Phaser 3 · PostgreSQL · Pseudocode</p>
-            <h1 className="hero-headline" tabIndex={-1}>
-              {activePlayer
-                ? `Playing as ${activePlayer.name}`
-                : "Guess the Secret Word. Peek Inside the Code & Database."}
-            </h1>
-            <p className="hero-subtitle">
-              Every secret Word has 5 to 10 letters (A–Z, zero symbols). Watch
-              real SQL queries and fourth-grade Pseudocode run side-by-side with
-              your game!
-            </p>
+      <main id="main-content" className="game-arena">
+        <div className="container-inner">
+          {screen === "start" ? (
+            <StartScreenView
+              scoreboard={scoreboard}
+              onChooseSinglePlayer={() => setScreen("lobby-single")}
+              onChooseMultiplayer={() => setScreen("lobby-multi")}
+              onOpenAddWord={() => setAddWordOpen(true)}
+            />
+          ) : null}
 
-            <div
-              className={
-                hasLearningSidebar
-                  ? "workspace-grid"
-                  : "workspace-grid single-col"
-              }
-            >
-              {!activePlayer ? (
-                <PlayerPickerScoreboard
-                  scoreboard={scoreboard}
-                  activePlayerId={null}
-                  isSubmitting={isBusy}
-                  onSelectPlayerName={(name) => selectPlayerByName(name)}
+          {screen === "lobby-single" ? (
+            <MatchLobbyView
+              mode="single"
+              existingPlayers={scoreboard}
+              isBusy={isBusy}
+              onUpsertPlayer={handleUpsertPlayer}
+              onStartMatch={(ids) => launchMatch("single", ids)}
+            />
+          ) : null}
+
+          {screen === "lobby-multi" ? (
+            <MatchLobbyView
+              mode="multiplayer"
+              existingPlayers={scoreboard}
+              isBusy={isBusy}
+              onUpsertPlayer={handleUpsertPlayer}
+              onStartMatch={(ids) => launchMatch("multiplayer", ids)}
+            />
+          ) : null}
+
+          {screen === "match" && activeMatch ? (
+            activeMatch.status === "completed" ? (
+              <MatchWinnerView
+                match={activeMatch}
+                scoreboard={scoreboard}
+                isBusy={isBusy}
+                onPlayAgainSamePlayers={async () => {
+                  await launchMatch(
+                    "multiplayer",
+                    activeMatch.participants.map((p) => p.playerId)
+                  );
+                }}
+                onBackToStart={handleGoHome}
+              />
+            ) : showTurnHandoff ? (
+              <TurnHandoffCard
+                match={activeMatch}
+                onReady={() => setShowTurnHandoff(false)}
+              />
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "24px",
+                }}
+              >
+                <RoundStageCard
+                  match={activeMatch}
+                  round={activeMatch.activeRound}
+                  autoHintLetter={lastAutoHintLetter}
+                  isBusy={isBusy}
+                  onSubmitLetter={handleSubmitLetter}
+                  onAdvanceNext={handleAdvanceNext}
+                  onRevealWord={handleRevealWord}
                 />
-              ) : (
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "24px",
-                  }}
-                >
-                  <RoundStageCard
-                    player={activePlayer}
-                    round={currentRound}
-                    isBusy={isBusy}
-                    onSubmitLetter={handleSubmitLetter}
-                    onStartNextRound={() =>
-                      startOrResumeRoundFor(activePlayer.id)
-                    }
-                    onRevealWord={handleRevealWord}
-                    onGallowsMissAnimated={() =>
-                      setActiveRecipeId("draw-stick-figure-gallows")
-                    }
-                  />
-                  <ScoreboardCard
-                    scoreboard={scoreboard}
-                    activePlayerId={activePlayer.id}
-                  />
-                </div>
-              )}
 
-              {learningSidebar}
-            </div>
-          </div>
-        </section>
+                <ScoreboardCard
+                  scoreboard={scoreboard}
+                  activePlayerId={activeMatch.currentPlayer.playerId}
+                />
+              </div>
+            )
+          ) : null}
+        </div>
       </main>
 
       <AddWordDialog
         open={addWordOpen}
-        activePlayer={activePlayer}
+        activePlayer={activePlayerForDialog}
         onClose={() => setAddWordOpen(false)}
         onSubmitWord={handleAddWord}
       />
 
       <footer className="site-footer">
         <div className="container-inner">
-          Built with Phaser 3, Next.js, and PostgreSQL — edit rows directly in{" "}
-          <code>pgweb</code> to test your database superpowers!
+          Zookeeper Hangman · 3rd–5th Grade Word Adventure!
         </div>
       </footer>
     </>

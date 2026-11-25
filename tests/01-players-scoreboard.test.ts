@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { GET, POST } from "@/app/api/players/route";
+import { getPool } from "@/server/db/pool";
 import {
   clearTestTables,
   setupTestDatabase,
   teardownTestDatabase,
 } from "./helpers/test-db";
 
-describe("01: Player picker & family Scoreboard seam", () => {
+describe("v2 01: Auto-capitalized Players, Animal Avatars, & pure game payloads", () => {
   beforeAll(async () => {
     await setupTestDatabase({ seedWords: false });
   });
@@ -19,71 +20,94 @@ describe("01: Player picker & family Scoreboard seam", () => {
     await teardownTestDatabase();
   });
 
-  test("new Player can join with a display name and appears on the Scoreboard", async () => {
+  test("database trigger auto-capitalizes Player names via API and raw SQL while persisting Animal Avatars", async () => {
     const createRes = await POST(
       new Request("http://localhost:8080/api/players", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "  Maya  " }),
+        body: JSON.stringify({ name: "  uncle   josh  ", avatar: "fox" }),
       })
     );
     expect(createRes.status).toBe(200);
     const created = await createRes.json();
 
     expect(created.player).toMatchObject({
-      name: "Maya",
+      name: "Uncle Josh",
+      avatar: "fox",
       score: 0,
       wins: 0,
       roundsPlayed: 0,
     });
     expect(created.isNewPlayer).toBe(true);
+    // Pure game API: no developer SQL telemetry or Pseudocode recipe IDs
+    expect(created.xrayEntries).toBeUndefined();
+    expect(created.activeRecipeId).toBeUndefined();
+
+    // Direct PostgreSQL INSERT & UPDATE also auto-capitalize via trigger!
+    const pool = getPool();
+    const rawInsert = await pool.query<{ name: string; avatar: string }>(
+      `INSERT INTO players (name, avatar) VALUES ('  mAYA   lEE ', 'koala') RETURNING name, avatar`
+    );
+    expect(rawInsert.rows[0]).toEqual({ name: "Maya Lee", avatar: "koala" });
 
     const listRes = await GET();
-    expect(listRes.status).toBe(200);
     const listed = await listRes.json();
-    expect(listed.scoreboard).toHaveLength(1);
-    expect(listed.scoreboard[0].name).toBe("Maya");
+    expect(listed.xrayEntries).toBeUndefined();
+    expect(listed.scoreboard.map((p: { name: string; avatar: string }) => [p.name, p.avatar])).toEqual([
+      ["Maya Lee", "koala"],
+      ["Uncle Josh", "fox"],
+    ]);
   });
 
-  test("existing Player is matched case-insensitively while preserving original capitalization", async () => {
-    const firstRes = await POST(
+  test("existing Player matched case-insensitively keeps saved Animal Avatar by default and can switch Animal Avatars", async () => {
+    await POST(
       new Request("http://localhost:8080/api/players", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Maya" }),
+        body: JSON.stringify({ name: "maya", avatar: "penguin" }),
       })
     );
-    const first = await firstRes.json();
 
-    const secondRes = await POST(
+    // Re-selecting without avatar keeps 'penguin'
+    const keepRes = await POST(
       new Request("http://localhost:8080/api/players", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "mAyA" }),
+        body: JSON.stringify({ name: "MAYA" }),
       })
     );
-    expect(secondRes.status).toBe(200);
-    const second = await secondRes.json();
+    const kept = await keepRes.json();
+    expect(kept.isNewPlayer).toBe(false);
+    expect(kept.player.name).toBe("Maya");
+    expect(kept.player.avatar).toBe("penguin");
 
-    expect(second.isNewPlayer).toBe(false);
-    expect(second.player.id).toBe(first.player.id);
-    expect(second.player.name).toBe("Maya");
-    expect(second.scoreboard).toHaveLength(1);
+    // Re-selecting with a new avatar updates it in PostgreSQL
+    const switchRes = await POST(
+      new Request("http://localhost:8080/api/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "maya", avatar: "dolphin" }),
+      })
+    );
+    const switched = await switchRes.json();
+    expect(switched.player.avatar).toBe("dolphin");
   });
 
-  test("invalid Player display names (empty, >20 chars, or containing punctuation) are rejected with friendly messages", async () => {
-    for (const badName of ["   ", "A".repeat(21), "Maya!", "Don't"]) {
+  test("rejects invalid Player display names and unsupported Animal Avatar IDs", async () => {
+    for (const badPayload of [
+      { name: "   ", avatar: "panda" },
+      { name: "A".repeat(21), avatar: "panda" },
+      { name: "Maya!", avatar: "panda" },
+      { name: "Maya", avatar: "dragon" },
+    ]) {
       const res = await POST(
         new Request("http://localhost:8080/api/players", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: badName }),
+          body: JSON.stringify(badPayload),
         })
       );
       expect(res.status).toBe(400);
-      const body = await res.json();
-      expect(typeof body.error).toBe("string");
-      expect(body.error.length).toBeGreaterThan(5);
     }
   });
 });

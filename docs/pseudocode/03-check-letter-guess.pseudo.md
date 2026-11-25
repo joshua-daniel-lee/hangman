@@ -1,37 +1,42 @@
-# Recipe 3: Check a Letter Guess
+# Recipe 3: Check a Letter Guess & Trigger the 3-Miss Auto-Hint
 
 > **Paired Real Code Module:** `src/server/rounds.ts`
 
-What happens inside a database transaction each time you click an `A–Z` pill or press a letter key.
+How the game checks your **Guess** and gives you a free **Auto-Hint** letter if you miss 3 times in a row!
 
 ## Plain-English Pseudocode
 
 ```text
 WHEN a Player guesses a letter (A to Z):
-  1. Convert the letter to UPPERCASE.
-  2. Look up all previous Guesses for this Round in the "guesses" table.
-  3. IF this letter was ALREADY guessed:
-       Shake the letter pill gently and do NOT count a miss!
-  4. Check if the secret Word contains the guessed letter:
-       - IF YES: is_correct = true  (it's a HIT!)
-       - IF NO:  is_correct = false (it's a MISS!)
-  5. INSERT a new row into the "guesses" table with:
-       (round_id, letter, is_correct)
-  6. Reveal every slot in the Word that matches any correct letter so far.
+  1. If the letter was already guessed, gently shake the pill with zero penalty!
+  2. Check if the secret Word contains the letter:
+       - IF HIT:  reveal all matching tiles and reset consecutive_misses = 0!
+       - IF MISS: add 1 to wrong_guesses AND add 1 to consecutive_misses.
+  3. IF wrong_guesses reaches 6:
+       - All 6 Zookeeper parts are here! End the Round (0 points, reveal the Word).
+  4. ELSE IF consecutive_misses reaches 3 (and at least 2 distinct letters are still hidden):
+       - Pick 1 hidden letter at random as a free Auto-Hint!
+       - Save it in "guesses" with is_hint = true, reveal all its slots,
+         and reset consecutive_misses = 0!
 ```
 
 ## Real TypeScript & SQL Code
 
 ```ts
-const isCorrect = secretWord.includes(letter);
-
-await client.query(
-  `INSERT INTO guesses (round_id, letter, is_correct)
-   VALUES ($1, $2, $3)`,
-  [roundId, letter, isCorrect]
-);
-
-const maskedLetters = [...secretWord].map((ch) =>
-  correctLetters.has(ch) ? ch : null
-);
+if (nextConsecutiveMisses >= 3) {
+  const unrevealedLetters = distinctSecretLetters.filter(
+    (ch) => !correctSet.has(ch)
+  );
+  if (unrevealedLetters.length >= 2) {
+    const chosenHint =
+      unrevealedLetters[Math.floor(Math.random() * unrevealedLetters.length)];
+    await client.query(
+      `INSERT INTO guesses (round_id, letter, is_correct, is_hint)
+       VALUES ($1, $2, true, true)`,
+      [roundId, chosenHint]
+    );
+    autoHintLetter = chosenHint;
+  }
+  nextConsecutiveMisses = 0;
+}
 ```

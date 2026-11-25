@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import type { Player } from "@/types/domain";
+import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
 
 interface ScoreboardCardProps {
   scoreboard: Player[];
@@ -18,22 +19,34 @@ export function ScoreboardCard({
     scoreboard.find((p) => p.id === activePlayerId) ?? scoreboard[0] ?? null;
 
   return (
-    <section className="card-elevated" aria-label="Family Scoreboard">
+    <section className="stage-card" aria-label="All-Time Family Scoreboard">
       {featuredPlayer ? (
-        <div className="card-featured" style={{ marginBlockEnd: "20px" }}>
-          <span className="badge-pill badge-pink-soft">
-            {featuredPlayer.id === activePlayerId
-              ? "Active Player"
-              : "#1 Scoreboard Leader"}
-          </span>
-          <h3 style={{ margin: "8px 0 4px", fontSize: "22px", fontWeight: 500 }}>
-            {featuredPlayer.name} — {featuredPlayer.score} points
-          </h3>
-          <p style={{ margin: 0, fontSize: "14px", color: "var(--slate)" }}>
-            {featuredPlayer.wins} won{" "}
-            {featuredPlayer.wins === 1 ? "Round" : "Rounds"} out of{" "}
-            {featuredPlayer.roundsPlayed} played
-          </p>
+        <div
+          className="card-featured"
+          style={{
+            marginBlockEnd: "20px",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "16px",
+          }}
+        >
+          <AnimalAvatarIllustration avatar={featuredPlayer.avatar} size={58} />
+          <div>
+            <span className="badge-pill badge-pink">
+              {featuredPlayer.id === activePlayerId
+                ? "Active Player"
+                : "#1 All-Time Leader"}
+            </span>
+            <h3 style={{ margin: "6px 0 2px", fontSize: "22px", fontWeight: 700 }}>
+              {featuredPlayer.name} — {featuredPlayer.score} Career Points
+            </h3>
+            <p style={{ margin: 0, fontSize: "14px", color: "var(--slate)" }}>
+              {featuredPlayer.wins} won{" "}
+              {featuredPlayer.wins === 1 ? "Round" : "Rounds"} out of{" "}
+              {featuredPlayer.roundsPlayed} played
+            </p>
+          </div>
         </div>
       ) : null}
 
@@ -44,7 +57,7 @@ export function ScoreboardCard({
         className="table-wrapper"
       >
         <table className="scoreboard-table">
-          <caption id={captionId}>Family Scoreboard</caption>
+          <caption id={captionId}>All-Time Zoo Scoreboard</caption>
           <thead>
             <tr>
               <th scope="col">Player</th>
@@ -58,8 +71,7 @@ export function ScoreboardCard({
               <tr>
                 <th scope="row">No Players yet</th>
                 <td colSpan={3}>
-                  Enter a display name to add the very first row to the{" "}
-                  <code>players</code> table!
+                  Pick Single Player or Multiplayer above to start the fun!
                 </td>
               </tr>
             ) : (
@@ -73,8 +85,22 @@ export function ScoreboardCard({
                     className={isFeatured ? "row-featured" : undefined}
                   >
                     <th scope="row">
-                      #{idx + 1} {entry.name}
-                      {entry.id === activePlayerId ? " (You)" : ""}
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "10px",
+                        }}
+                      >
+                        <AnimalAvatarIllustration
+                          avatar={entry.avatar}
+                          size={30}
+                        />
+                        <span>
+                          #{idx + 1} {entry.name}
+                          {entry.id === activePlayerId ? " (Playing)" : ""}
+                        </span>
+                      </span>
                     </th>
                     <td>{entry.score} pts</td>
                     <td>{entry.wins}</td>

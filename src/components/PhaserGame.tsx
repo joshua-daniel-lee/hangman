@@ -2,8 +2,7 @@
 
 import { forwardRef, useEffect, useLayoutEffect, useRef } from "react";
 import type Phaser from "phaser";
-import { EventBus } from "@/game/EventBus";
-import type { RoundView } from "@/types/domain";
+import { EventBus, type StageStatePayload } from "@/game/EventBus";
 
 export interface IRefPhaserGame {
   game: Phaser.Game | null;
@@ -11,16 +10,16 @@ export interface IRefPhaserGame {
 }
 
 interface PhaserGameProps {
-  round: RoundView | null;
+  stageState: StageStatePayload;
   currentActiveScene?: (sceneInstance: Phaser.Scene) => void;
 }
 
 export const PhaserGame = forwardRef<IRefPhaserGame, PhaserGameProps>(
-  function PhaserGame({ round, currentActiveScene }, ref) {
+  function PhaserGame({ stageState, currentActiveScene }, ref) {
     const containerRef = useRef<HTMLDivElement>(null);
     const gameRef = useRef<Phaser.Game | null>(null);
-    const latestRoundRef = useRef<RoundView | null>(round);
-    latestRoundRef.current = round;
+    const latestStateRef = useRef<StageStatePayload>(stageState);
+    latestStateRef.current = stageState;
 
     useLayoutEffect(() => {
       let mounted = true;
@@ -35,13 +34,18 @@ export const PhaserGame = forwardRef<IRefPhaserGame, PhaserGameProps>(
             ref.current = { game: gameRef.current, scene: typedScene };
           }
           currentActiveScene?.(typedScene);
-          EventBus.emit("round-state-updated", latestRoundRef.current);
+          EventBus.emit("stage-state-updated", latestStateRef.current);
         }
       );
 
-      void import("@/game/main").then(({ startHangmanPhaserGame }) => {
+      void import("@/game/main").then(async ({ startHangmanPhaserGame }) => {
         if (!mounted || !containerRef.current || gameRef.current) return;
-        gameRef.current = startHangmanPhaserGame(containerRef.current);
+        const instance = await startHangmanPhaserGame(containerRef.current);
+        if (!mounted) {
+          instance.destroy(true);
+          return;
+        }
+        gameRef.current = instance;
       });
 
       return () => {
@@ -55,16 +59,16 @@ export const PhaserGame = forwardRef<IRefPhaserGame, PhaserGameProps>(
     }, [currentActiveScene, ref]);
 
     useEffect(() => {
-      EventBus.emit("round-state-updated", round);
-    }, [round]);
+      EventBus.emit("stage-state-updated", stageState);
+    }, [stageState]);
 
     return (
       <div
         ref={containerRef}
-        aria-label="Interactive Phaser Hangman Stage"
+        aria-label="Interactive Zookeeper Hangman Stage"
         style={{
           inlineSize: "100%",
-          maxInlineSize: "820px",
+          maxInlineSize: "840px",
           marginInline: "auto",
         }}
       />

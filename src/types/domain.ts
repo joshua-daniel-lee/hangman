@@ -1,25 +1,14 @@
-import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
+import type { AnimalAvatarId } from "@/shared/avatars";
 
 export type RoundStatus = "in_progress" | "won" | "lost";
-
-export interface DatabaseXRayEntry {
-  id: string;
-  timestamp: string;
-  summary: string;
-  tables: string[];
-  sql: string;
-  params: Array<string | number | boolean | null>;
-  rowCount: number;
-}
-
-export interface TelemetryEnvelope {
-  xrayEntries: DatabaseXRayEntry[];
-  activeRecipeId: PseudocodeRecipeId;
-}
+export type DifficultyTier = 1 | 2 | 3;
+export type MatchMode = "single" | "multiplayer";
+export type MatchStatus = "in_progress" | "completed";
 
 export interface Player {
   id: number;
   name: string;
+  avatar: AnimalAvatarId;
   score: number;
   wins: number;
   roundsPlayed: number;
@@ -39,12 +28,16 @@ export interface WordBankEntry {
 export interface GuessRecord {
   letter: string;
   isCorrect: boolean;
+  isHint: boolean;
   guessedAt: string;
 }
 
 export interface RoundView {
   id: number;
   playerId: number;
+  matchId: number | null;
+  rotationNumber: number;
+  difficultyTier: DifficultyTier;
   status: RoundStatus;
   category: string;
   letterCount: number;
@@ -52,8 +45,34 @@ export interface RoundView {
   guessedLetters: GuessRecord[];
   wrongGuesses: number;
   maxWrongGuesses: number;
+  consecutiveMisses: number;
+  hintsUsed: number;
   pointsEarned: number;
   revealedWord: string | null;
   startedAt: string;
   finishedAt: string | null;
+}
+
+export interface MatchParticipantView {
+  playerId: number;
+  name: string;
+  avatar: AnimalAvatarId;
+  turnOrder: number;
+  matchScore: number;
+  roundsWon: number;
+  careerScore: number;
+}
+
+export interface MatchView {
+  id: number;
+  mode: MatchMode;
+  status: MatchStatus;
+  totalRotations: number;
+  currentRotation: number;
+  difficultyTier: DifficultyTier;
+  currentTurnIndex: number;
+  currentPlayer: MatchParticipantView;
+  participants: MatchParticipantView[];
+  winnerPlayerIds: number[];
+  activeRound: RoundView | null;
 }

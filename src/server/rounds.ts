@@ -1,33 +1,38 @@
 import type { PoolClient } from "pg";
-import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
 import { ValidationError } from "@/shared/validation";
 import type {
+  DifficultyTier,
   GuessRecord,
   Player,
   RoundStatus,
   RoundView,
-  TelemetryEnvelope,
 } from "@/types/domain";
 import { getPool } from "./db/pool";
-import { XRayCollector } from "./db/xray";
 import { getPlayerById, listScoreboard } from "./players";
 
 export const MAX_WRONG_GUESSES = 6;
 
 const SELECT_ROUND_WITH_WORD_BASE = `
-  SELECT r.id, r.player_id, r.word_id, r.status, r.wrong_guesses,
+  SELECT r.id, r.player_id, r.word_id, r.match_id, r.rotation_number,
+         r.difficulty_tier, r.status, r.wrong_guesses,
+         r.consecutive_misses, r.hints_used,
          r.points_earned, r.started_at, r.finished_at,
          w.word, w.category, w.letter_count
   FROM rounds r
   JOIN words w ON w.id = r.word_id
 `;
 
-interface RoundWithWordRow {
+export interface RoundWithWordRow {
   id: number;
   player_id: number;
   word_id: number;
+  match_id: number | null;
+  rotation_number: number;
+  difficulty_tier: number;
   status: RoundStatus;
   wrong_guesses: number;
+  consecutive_misses: number;
+  hints_used: number;
   points_earned: number;
   started_at: Date | string;
   finished_at: Date | string | null;
@@ -36,9 +41,10 @@ interface RoundWithWordRow {
   letter_count: number;
 }
 
-interface GuessRow {
+export interface GuessRow {
   letter: string;
   is_correct: boolean;
+  is_hint: boolean;
   guessed_at: Date | string;
 }
 
@@ -47,13 +53,48 @@ function toIso(value: Date | string | null): string | null {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function buildRoundView(
+function toTier(raw: number): DifficultyTier {
+  if (raw <= 1) return 1;
+  if (raw === 2) return 2;
+  return 3;
+}
+
+export function getTierBonus(tier: DifficultyTier): number {
+  if (tier === 1) return 0;
+  if (tier === 2) return 15;
+  return 30;
+}
+
+export function getTierWordLengthRange(tier: DifficultyTier): {
+  minLen: number;
+  maxLen: number;
+} {
+  if (tier === 1) return { minLen: 5, maxLen: 6 };
+  if (tier === 2) return { minLen: 7, maxLen: 8 };
+  return { minLen: 9, maxLen: 10 };
+}
+
+export function calculateWinPoints(
+  wordLength: number,
+  wrongGuesses: number,
+  difficultyTier: DifficultyTier = 1
+): number {
+  const remainingSpareGuesses = Math.max(0, MAX_WRONG_GUESSES - wrongGuesses);
+  return (
+    wordLength * 10 +
+    remainingSpareGuesses * 5 +
+    getTierBonus(difficultyTier)
+  );
+}
+
+export function buildRoundView(
   row: RoundWithWordRow,
   guessRows: GuessRow[]
 ): RoundView {
   const guessedLetters: GuessRecord[] = guessRows.map((g) => ({
     letter: g.letter,
     isCorrect: g.is_correct,
+    isHint: Boolean(g.is_hint),
     guessedAt: toIso(g.guessed_at) ?? new Date().toISOString(),
   }));
 
@@ -70,6 +111,9 @@ function buildRoundView(
   return {
     id: row.id,
     playerId: row.player_id,
+    matchId: row.match_id ?? null,
+    rotationNumber: Number(row.rotation_number ?? 1),
+    difficultyTier: toTier(Number(row.difficulty_tier ?? 1)),
     status: row.status,
     category: row.category,
     letterCount: Number(row.letter_count),
@@ -77,6 +121,8 @@ function buildRoundView(
     guessedLetters,
     wrongGuesses: Number(row.wrong_guesses),
     maxWrongGuesses: MAX_WRONG_GUESSES,
+    consecutiveMisses: Number(row.consecutive_misses ?? 0),
+    hintsUsed: Number(row.hints_used ?? 0),
     pointsEarned: Number(row.points_earned),
     revealedWord: isComplete ? row.word : null,
     startedAt: toIso(row.started_at) ?? new Date().toISOString(),
@@ -84,207 +130,241 @@ function buildRoundView(
   };
 }
 
-async function fetchGuesses(
+export async function fetchGuesses(
   queryable: { query: PoolClient["query"] },
-  roundId: number,
-  xray?: XRayCollector
+  roundId: number
 ): Promise<GuessRow[]> {
-  const sql = `SELECT letter, is_correct, guessed_at
-               FROM guesses
-               WHERE round_id = $1
-               ORDER BY id ASC`;
-  const res = xray
-    ? await xray.query<GuessRow>(queryable, {
-        summary: `Loaded all previous letter Guesses saved for Round #${roundId}.`,
-        tables: ["guesses"],
-        sql,
-        params: [roundId],
-      })
-    : await queryable.query<GuessRow>(sql, [roundId]);
+  const res = await queryable.query<GuessRow>(
+    `SELECT letter, is_correct, is_hint, guessed_at
+     FROM guesses
+     WHERE round_id = $1
+     ORDER BY id ASC`,
+    [roundId]
+  );
   return res.rows;
 }
 
 async function finalizeLostRound(
   client: PoolClient,
-  xray: XRayCollector,
   options: {
     roundId: number;
     playerId: number;
     wrongGuesses: number;
-    summary: string;
+    consecutiveMisses: number;
   }
 ): Promise<Date | string> {
-  const updatedRound = await xray.query<{ finished_at: Date | string }>(
-    client,
-    {
-      summary: options.summary,
-      tables: ["rounds"],
-      sql: `UPDATE rounds
-            SET status = 'lost',
-                wrong_guesses = $1,
-                points_earned = 0,
-                finished_at = NOW()
-            WHERE id = $2
-            RETURNING finished_at`,
-      params: [options.wrongGuesses, options.roundId],
-    }
+  const updatedRound = await client.query<{ finished_at: Date | string }>(
+    `UPDATE rounds
+     SET status = 'lost',
+         wrong_guesses = $1,
+         consecutive_misses = $2,
+         points_earned = 0,
+         finished_at = NOW()
+     WHERE id = $3
+     RETURNING finished_at`,
+    [options.wrongGuesses, options.consecutiveMisses, options.roundId]
   );
 
-  await xray.query(client, {
-    summary: `Added +1 to rounds_played for Player #${options.playerId} while keeping their Score unchanged.`,
-    tables: ["players"],
-    sql: `UPDATE players
-          SET rounds_played = rounds_played + 1
-          WHERE id = $1`,
-    params: [options.playerId],
-  });
+  await client.query(
+    `UPDATE players
+     SET rounds_played = rounds_played + 1
+     WHERE id = $1`,
+    [options.playerId]
+  );
 
   return updatedRound.rows[0].finished_at;
 }
 
-export function calculateWinPoints(
-  wordLength: number,
-  wrongGuesses: number
-): number {
-  const remainingSpareGuesses = Math.max(0, MAX_WRONG_GUESSES - wrongGuesses);
-  return wordLength * 10 + remainingSpareGuesses * 5;
-}
-
 export async function getActiveRoundForPlayer(
-  playerId: number,
-  xray?: XRayCollector
+  playerId: number
 ): Promise<RoundView | null> {
   const pool = getPool();
-  const sql = `${SELECT_ROUND_WITH_WORD_BASE}
-               WHERE r.player_id = $1 AND r.status = 'in_progress'
-               LIMIT 1`;
-  const res = xray
-    ? await xray.query<RoundWithWordRow>(pool, {
-        summary: `Checked if Player #${playerId} already has an unfinished Round in the rounds table.`,
-        tables: ["rounds", "words"],
-        sql,
-        params: [playerId],
-      })
-    : await pool.query<RoundWithWordRow>(sql, [playerId]);
+  const res = await pool.query<RoundWithWordRow>(
+    `${SELECT_ROUND_WITH_WORD_BASE}
+     WHERE r.player_id = $1 AND r.status = 'in_progress'
+     LIMIT 1`,
+    [playerId]
+  );
 
   if (res.rows.length === 0) return null;
-  const guessRows = await fetchGuesses(pool, res.rows[0].id, xray);
+  const guessRows = await fetchGuesses(pool, res.rows[0].id);
   return buildRoundView(res.rows[0], guessRows);
 }
 
+export async function pickWordForPlayerAndTier(
+  client: PoolClient,
+  playerId: number,
+  tier: DifficultyTier
+): Promise<{
+  id: number;
+  word: string;
+  category: string;
+  letter_count: number;
+}> {
+  const { minLen, maxLen } = getTierWordLengthRange(tier);
+
+  // 1. Unplayed Word in target difficulty tier
+  let wordRes = await client.query<{
+    id: number;
+    word: string;
+    category: string;
+    letter_count: number;
+  }>(
+    `SELECT w.id, w.word, w.category, w.letter_count
+     FROM words w
+     WHERE w.letter_count BETWEEN $2 AND $3
+       AND NOT EXISTS (
+         SELECT 1 FROM rounds r
+         WHERE r.player_id = $1 AND r.word_id = w.id
+       )
+     ORDER BY RANDOM()
+     LIMIT 1`,
+    [playerId, minLen, maxLen]
+  );
+
+  // 2. Wrap around within target tier so Multiplayer/Tier length rules stay fair!
+  if (wordRes.rows.length === 0) {
+    wordRes = await client.query(
+      `SELECT id, word, category, letter_count
+       FROM words
+       WHERE letter_count BETWEEN $1 AND $2
+       ORDER BY RANDOM()
+       LIMIT 1`,
+      [minLen, maxLen]
+    );
+  }
+
+  // 3. Any unplayed Word across the Word Bank (only if the Word Bank has zero words in target tier)
+  if (wordRes.rows.length === 0) {
+    wordRes = await client.query(
+      `SELECT w.id, w.word, w.category, w.letter_count
+       FROM words w
+       WHERE NOT EXISTS (
+         SELECT 1 FROM rounds r
+         WHERE r.player_id = $1 AND r.word_id = w.id
+       )
+       ORDER BY RANDOM()
+       LIMIT 1`,
+      [playerId]
+    );
+  }
+
+  // 4. Final wrap around across entire Word Bank
+  if (wordRes.rows.length === 0) {
+    wordRes = await client.query(
+      `SELECT id, word, category, letter_count
+       FROM words
+       ORDER BY RANDOM()
+       LIMIT 1`
+    );
+  }
+
+  if (wordRes.rows.length === 0) {
+    throw new ValidationError(
+      "The Word Bank is currently empty! Add a Word on the Start Screen to begin."
+    );
+  }
+
+  return wordRes.rows[0];
+}
+
 export async function startOrResumeRound(
-  rawPlayerId: unknown
-): Promise<{ round: RoundView; resumed: boolean } & TelemetryEnvelope> {
+  rawPlayerId: unknown,
+  options?: {
+    matchId?: number | null;
+    rotationNumber?: number;
+    difficultyTier?: DifficultyTier;
+  }
+): Promise<{ round: RoundView; resumed: boolean }> {
   const playerId = Number(rawPlayerId);
   if (!Number.isInteger(playerId) || playerId <= 0) {
     throw new ValidationError("A valid Player is required to start a Round.");
   }
 
-  const xray = new XRayCollector();
-  const player = await getPlayerById(playerId, xray);
+  const player = await getPlayerById(playerId);
   if (!player) {
     throw new ValidationError("Player not found. Please select a Player first.");
   }
 
   const pool = getPool();
   const client = await pool.connect();
-  let secretWordToMask: string | null = null;
 
   try {
     await client.query("BEGIN");
 
-    const activeCheck = await xray.query<RoundWithWordRow>(client, {
-      summary: `Checked if ${player.name} already has an in_progress Round to resume.`,
-      tables: ["rounds", "words"],
-      sql: `${SELECT_ROUND_WITH_WORD_BASE}
-            WHERE r.player_id = $1 AND r.status = 'in_progress'
-            LIMIT 1`,
-      params: [playerId],
-    });
+    const activeCheck = await client.query<RoundWithWordRow>(
+      `${SELECT_ROUND_WITH_WORD_BASE}
+       WHERE r.player_id = $1 AND r.status = 'in_progress'
+       LIMIT 1`,
+      [playerId]
+    );
 
     if (activeCheck.rows.length > 0) {
-      secretWordToMask = activeCheck.rows[0].word;
-      const guesses = await fetchGuesses(client, activeCheck.rows[0].id, xray);
+      const guesses = await fetchGuesses(client, activeCheck.rows[0].id);
       await client.query("COMMIT");
       return {
         round: buildRoundView(activeCheck.rows[0], guesses),
         resumed: true,
-        xrayEntries: xray.getEntries({ maskSecretWord: secretWordToMask }),
-        activeRecipeId: "pick-unplayed-secret-word",
       };
     }
 
-    let wordRes = await xray.query<{
-      id: number;
-      word: string;
-      category: string;
-      letter_count: number;
-    }>(client, {
-      summary: `Asked the words table for a random secret Word that ${player.name} has not played yet.`,
-      tables: ["words", "rounds"],
-      sql: `SELECT w.id, w.word, w.category, w.letter_count
-            FROM words w
-            WHERE NOT EXISTS (
-              SELECT 1 FROM rounds r
-              WHERE r.player_id = $1 AND r.word_id = w.id
-            )
-            ORDER BY RANDOM()
-            LIMIT 1`,
-      params: [playerId],
-    });
-
-    if (wordRes.rows.length === 0) {
-      wordRes = await xray.query(client, {
-        summary: `${player.name} has seen the whole Word Bank! Wrapped around to pick a random Word from all words.`,
-        tables: ["words"],
-        sql: `SELECT id, word, category, letter_count
-              FROM words
-              ORDER BY RANDOM()
-              LIMIT 1`,
-      });
+    // In solo play without an explicit tier, escalate smoothly based on past Rounds played:
+    // 1st Round -> Tier 1, 2nd Round -> Tier 2, 3rd+ Round -> Tier 3
+    let tier: DifficultyTier = options?.difficultyTier ?? 1;
+    let rotationNumber = options?.rotationNumber ?? 1;
+    if (!options?.difficultyTier) {
+      const nextRoundNumber = player.roundsPlayed + 1;
+      rotationNumber = nextRoundNumber;
+      tier = nextRoundNumber <= 1 ? 1 : nextRoundNumber === 2 ? 2 : 3;
     }
 
-    if (wordRes.rows.length === 0) {
-      throw new ValidationError(
-        "The Word Bank is currently empty! Add a Word to begin playing."
-      );
-    }
+    const pickedWord = await pickWordForPlayerAndTier(client, playerId, tier);
 
-    const pickedWord = wordRes.rows[0];
-    secretWordToMask = pickedWord.word;
-
-    const insertRound = await xray.query<{
+    const insertRound = await client.query<{
       id: number;
       player_id: number;
       word_id: number;
+      match_id: number | null;
+      rotation_number: number;
+      difficulty_tier: number;
       status: RoundStatus;
       wrong_guesses: number;
+      consecutive_misses: number;
+      hints_used: number;
       points_earned: number;
       started_at: Date | string;
       finished_at: Date | string | null;
-    }>(client, {
-      summary: `Created a new in_progress Round in rounds linked to Word #${pickedWord.id} (${pickedWord.letter_count} letters, Category "${pickedWord.category}").`,
-      tables: ["rounds"],
-      sql: `INSERT INTO rounds (player_id, word_id, status, wrong_guesses, points_earned)
-            VALUES ($1, $2, 'in_progress', 0, 0)
-            RETURNING id, player_id, word_id, status, wrong_guesses, points_earned, started_at, finished_at`,
-      params: [playerId, pickedWord.id],
-    });
+    }>(
+      `INSERT INTO rounds (
+         player_id, word_id, match_id, rotation_number, difficulty_tier,
+         status, wrong_guesses, consecutive_misses, hints_used, points_earned
+       )
+       VALUES ($1, $2, $3, $4, $5, 'in_progress', 0, 0, 0, 0)
+       RETURNING id, player_id, word_id, match_id, rotation_number, difficulty_tier,
+                 status, wrong_guesses, consecutive_misses, hints_used,
+                 points_earned, started_at, finished_at`,
+      [
+        playerId,
+        pickedWord.id,
+        options?.matchId ?? null,
+        rotationNumber,
+        tier,
+      ]
+    );
 
     await client.query("COMMIT");
 
-    const combined: RoundWithWordRow = {
-      ...insertRound.rows[0],
-      word: pickedWord.word,
-      category: pickedWord.category,
-      letter_count: pickedWord.letter_count,
-    };
-
     return {
-      round: buildRoundView(combined, []),
+      round: buildRoundView(
+        {
+          ...insertRound.rows[0],
+          word: pickedWord.word,
+          category: pickedWord.category,
+          letter_count: pickedWord.letter_count,
+        },
+        []
+      ),
       resumed: false,
-      xrayEntries: xray.getEntries({ maskSecretWord: secretWordToMask }),
-      activeRecipeId: "pick-unplayed-secret-word",
     };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -297,14 +377,13 @@ export async function startOrResumeRound(
 export async function submitGuess(
   rawRoundId: unknown,
   rawLetter: unknown
-): Promise<
-  {
-    round: RoundView;
-    duplicate: boolean;
-    player: Player;
-    scoreboard: Player[];
-  } & TelemetryEnvelope
-> {
+): Promise<{
+  round: RoundView;
+  duplicate: boolean;
+  autoHintLetter: string | null;
+  player: Player;
+  scoreboard: Player[];
+}> {
   const roundId = Number(rawRoundId);
   if (!Number.isInteger(roundId) || roundId <= 0) {
     throw new ValidationError("A valid Round ID is required.");
@@ -321,23 +400,20 @@ export async function submitGuess(
 
   const pool = getPool();
   const client = await pool.connect();
-  const xray = new XRayCollector();
   let playerId = 0;
   let roundView!: RoundView;
   let duplicate = false;
-  let secretWord = "";
+  let autoHintLetter: string | null = null;
 
   try {
     await client.query("BEGIN");
 
-    const roundRes = await xray.query<RoundWithWordRow>(client, {
-      summary: `Joined rounds with words for Round #${roundId} so PostgreSQL can check if '${letter}' is in the secret Word.`,
-      tables: ["rounds", "words"],
-      sql: `${SELECT_ROUND_WITH_WORD_BASE}
-            WHERE r.id = $1
-            FOR UPDATE OF r`,
-      params: [roundId],
-    });
+    const roundRes = await client.query<RoundWithWordRow>(
+      `${SELECT_ROUND_WITH_WORD_BASE}
+       WHERE r.id = $1
+       FOR UPDATE OF r`,
+      [roundId]
+    );
 
     if (roundRes.rows.length === 0) {
       throw new ValidationError("Round not found.");
@@ -345,7 +421,7 @@ export async function submitGuess(
 
     const row = roundRes.rows[0];
     playerId = row.player_id;
-    secretWord = row.word;
+    const tier = toTier(Number(row.difficulty_tier ?? 1));
 
     if (row.status !== "in_progress") {
       throw new ValidationError(
@@ -353,29 +429,33 @@ export async function submitGuess(
       );
     }
 
-    const existingGuesses = await fetchGuesses(client, roundId, xray);
+    const existingGuesses = await fetchGuesses(client, roundId);
     if (existingGuesses.some((g) => g.letter === letter)) {
       duplicate = true;
       roundView = buildRoundView(row, existingGuesses);
       await client.query("COMMIT");
     } else {
       const isCorrect = row.word.includes(letter);
-      const insertedGuess = await xray.query<GuessRow>(client, {
-        summary: isCorrect
-          ? `Saved Guess '${letter}' (hit!) into the guesses table for Round #${roundId}.`
-          : `Saved Guess '${letter}' (miss!) into the guesses table for Round #${roundId}.`,
-        tables: ["guesses"],
-        sql: `INSERT INTO guesses (round_id, letter, is_correct)
-              VALUES ($1, $2, $3)
-              RETURNING letter, is_correct, guessed_at`,
-        params: [roundId, letter, isCorrect],
-      });
+      const insertedGuess = await client.query<GuessRow>(
+        `INSERT INTO guesses (round_id, letter, is_correct, is_hint)
+         VALUES ($1, $2, $3, false)
+         RETURNING letter, is_correct, is_hint, guessed_at`,
+        [roundId, letter, isCorrect]
+      );
 
-      const allGuesses = [...existingGuesses, insertedGuess.rows[0]];
+      const allGuesses: GuessRow[] = [
+        ...existingGuesses,
+        insertedGuess.rows[0],
+      ];
       const correctSet = new Set(
         allGuesses.filter((g) => g.is_correct).map((g) => g.letter)
       );
       const nextWrongGuesses = Number(row.wrong_guesses) + (isCorrect ? 0 : 1);
+      let nextConsecutiveMisses = isCorrect
+        ? 0
+        : Number(row.consecutive_misses ?? 0) + 1;
+      let nextHintsUsed = Number(row.hints_used ?? 0);
+
       const solvedAllLetters = [...row.word].every((ch) => correctSet.has(ch));
 
       let nextStatus: RoundStatus = "in_progress";
@@ -384,52 +464,85 @@ export async function submitGuess(
 
       if (solvedAllLetters) {
         nextStatus = "won";
-        pointsEarned = calculateWinPoints(row.word.length, nextWrongGuesses);
-        const updatedRound = await xray.query<{ finished_at: Date | string }>(
-          client,
-          {
-            summary: `All letters uncovered! Marked Round #${roundId} as 'won' for Word "${row.word}" and recorded +${pointsEarned} points.`,
-            tables: ["rounds"],
-            sql: `UPDATE rounds
-                  SET status = 'won',
-                      wrong_guesses = $1,
-                      points_earned = $2,
-                      finished_at = NOW()
-                  WHERE id = $3
-                  RETURNING finished_at`,
-            params: [nextWrongGuesses, pointsEarned, roundId],
-          }
+        pointsEarned = calculateWinPoints(
+          row.word.length,
+          nextWrongGuesses,
+          tier
+        );
+        const updatedRound = await client.query<{ finished_at: Date | string }>(
+          `UPDATE rounds
+           SET status = 'won',
+               wrong_guesses = $1,
+               consecutive_misses = 0,
+               points_earned = $2,
+               finished_at = NOW()
+           WHERE id = $3
+           RETURNING finished_at`,
+          [nextWrongGuesses, pointsEarned, roundId]
         );
         finishedAt = updatedRound.rows[0].finished_at;
 
-        await xray.query(client, {
-          summary: `Added +${pointsEarned} points, +1 win, and +1 round played to Player #${playerId} in players.`,
-          tables: ["players"],
-          sql: `UPDATE players
-                SET score = score + $1,
-                    wins = wins + 1,
-                    rounds_played = rounds_played + 1
-                WHERE id = $2`,
-          params: [pointsEarned, playerId],
-        });
+        await client.query(
+          `UPDATE players
+           SET score = score + $1,
+               wins = wins + 1,
+               rounds_played = rounds_played + 1
+           WHERE id = $2`,
+          [pointsEarned, playerId]
+        );
+
+        if (row.match_id != null) {
+          await client.query(
+            `UPDATE match_players
+             SET match_score = match_score + $1,
+                 rounds_won = rounds_won + 1
+             WHERE match_id = $2 AND player_id = $3`,
+            [pointsEarned, row.match_id, playerId]
+          );
+        }
       } else if (nextWrongGuesses >= MAX_WRONG_GUESSES) {
         nextStatus = "lost";
         pointsEarned = 0;
-        finishedAt = await finalizeLostRound(client, xray, {
+        finishedAt = await finalizeLostRound(client, {
           roundId,
           playerId,
           wrongGuesses: MAX_WRONG_GUESSES,
-          summary: `Reached ${MAX_WRONG_GUESSES} missed Guesses — marked Round #${roundId} as 'lost' (Word was "${row.word}").`,
+          consecutiveMisses: nextConsecutiveMisses,
         });
       } else {
-        await xray.query(client, {
-          summary: `Updated wrong_guesses to ${nextWrongGuesses} on Round #${roundId}.`,
-          tables: ["rounds"],
-          sql: `UPDATE rounds
-                SET wrong_guesses = $1
-                WHERE id = $2`,
-          params: [nextWrongGuesses, roundId],
-        });
+        // Check 3-consecutive-misses Auto-Hint (when wrong_guesses < 6 and >= 2 unrevealed distinct letters remain)
+        if (nextConsecutiveMisses >= 3) {
+          const distinctSecretLetters = Array.from(new Set([...row.word]));
+          const unrevealedLetters = distinctSecretLetters.filter(
+            (ch) => !correctSet.has(ch)
+          );
+
+          if (unrevealedLetters.length >= 2) {
+            const chosenHint =
+              unrevealedLetters[
+                Math.floor(Math.random() * unrevealedLetters.length)
+              ];
+            const hintGuess = await client.query<GuessRow>(
+              `INSERT INTO guesses (round_id, letter, is_correct, is_hint)
+               VALUES ($1, $2, true, true)
+               RETURNING letter, is_correct, is_hint, guessed_at`,
+              [roundId, chosenHint]
+            );
+            allGuesses.push(hintGuess.rows[0]);
+            autoHintLetter = chosenHint;
+            nextHintsUsed += 1;
+          }
+          nextConsecutiveMisses = 0;
+        }
+
+        await client.query(
+          `UPDATE rounds
+           SET wrong_guesses = $1,
+               consecutive_misses = $2,
+               hints_used = $3
+           WHERE id = $4`,
+          [nextWrongGuesses, nextConsecutiveMisses, nextHintsUsed, roundId]
+        );
       }
 
       await client.query("COMMIT");
@@ -439,6 +552,8 @@ export async function submitGuess(
           ...row,
           status: nextStatus,
           wrong_guesses: nextWrongGuesses,
+          consecutive_misses: nextConsecutiveMisses,
+          hints_used: nextHintsUsed,
           points_earned: pointsEarned,
           finished_at: finishedAt,
         },
@@ -452,39 +567,25 @@ export async function submitGuess(
     client.release();
   }
 
-  const updatedPlayer = await getPlayerById(playerId, xray);
-  const scoreboard = await listScoreboard(xray);
-
-  const lastGuess =
-    roundView.guessedLetters[roundView.guessedLetters.length - 1];
-  let activeRecipeId: PseudocodeRecipeId = "check-letter-guess";
-  if (roundView.status === "won" || roundView.status === "lost") {
-    activeRecipeId = "calculate-score-finish-round";
-  } else if (!duplicate && lastGuess && !lastGuess.isCorrect) {
-    activeRecipeId = "draw-stick-figure-gallows";
-  }
+  const [updatedPlayer, scoreboard] = await Promise.all([
+    getPlayerById(playerId),
+    listScoreboard(),
+  ]);
 
   return {
     round: roundView,
     duplicate,
+    autoHintLetter,
     player: updatedPlayer!,
     scoreboard,
-    xrayEntries: xray.getEntries({
-      maskSecretWord: roundView.status === "in_progress" ? secretWord : null,
-    }),
-    activeRecipeId,
   };
 }
 
-export async function revealRoundWord(
-  rawRoundId: unknown
-): Promise<
-  {
-    round: RoundView;
-    player: Player;
-    scoreboard: Player[];
-  } & TelemetryEnvelope
-> {
+export async function revealRoundWord(rawRoundId: unknown): Promise<{
+  round: RoundView;
+  player: Player;
+  scoreboard: Player[];
+}> {
   const roundId = Number(rawRoundId);
   if (!Number.isInteger(roundId) || roundId <= 0) {
     throw new ValidationError("A valid Round ID is required.");
@@ -492,21 +593,18 @@ export async function revealRoundWord(
 
   const pool = getPool();
   const client = await pool.connect();
-  const xray = new XRayCollector();
   let playerId = 0;
   let roundView!: RoundView;
 
   try {
     await client.query("BEGIN");
 
-    const roundRes = await xray.query<RoundWithWordRow>(client, {
-      summary: `Fetched Round #${roundId} and its linked Word from rounds and words to reveal the answer.`,
-      tables: ["rounds", "words"],
-      sql: `${SELECT_ROUND_WITH_WORD_BASE}
-            WHERE r.id = $1
-            FOR UPDATE OF r`,
-      params: [roundId],
-    });
+    const roundRes = await client.query<RoundWithWordRow>(
+      `${SELECT_ROUND_WITH_WORD_BASE}
+       WHERE r.id = $1
+       FOR UPDATE OF r`,
+      [roundId]
+    );
 
     if (roundRes.rows.length === 0) {
       throw new ValidationError("Round not found.");
@@ -519,12 +617,12 @@ export async function revealRoundWord(
       throw new ValidationError("This Round has already ended.");
     }
 
-    const guessRows = await fetchGuesses(client, roundId, xray);
-    const finishedAt = await finalizeLostRound(client, xray, {
+    const guessRows = await fetchGuesses(client, roundId);
+    const finishedAt = await finalizeLostRound(client, {
       roundId,
       playerId,
       wrongGuesses: Number(row.wrong_guesses),
-      summary: `Ended Round #${roundId} as 'lost' (0 points) so the secret Word "${row.word}" could be revealed.`,
+      consecutiveMisses: Number(row.consecutive_misses ?? 0),
     });
 
     await client.query("COMMIT");
@@ -545,14 +643,14 @@ export async function revealRoundWord(
     client.release();
   }
 
-  const updatedPlayer = await getPlayerById(playerId, xray);
-  const scoreboard = await listScoreboard(xray);
+  const [updatedPlayer, scoreboard] = await Promise.all([
+    getPlayerById(playerId),
+    listScoreboard(),
+  ]);
 
   return {
     round: roundView,
     player: updatedPlayer!,
     scoreboard,
-    xrayEntries: xray.getEntries(),
-    activeRecipeId: "calculate-score-finish-round",
   };
 }

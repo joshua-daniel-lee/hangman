@@ -12,11 +12,6 @@ export async function initializeDatabase(options?: {
   await pool.query(schemaSql);
 
   if (options?.seedWords !== false) {
-    const existing = await pool.query<{ count: string }>(
-      "SELECT COUNT(*)::text AS count FROM words"
-    );
-    if (Number(existing.rows[0]?.count ?? 0) === 0) {
-      await seedWordBank();
-    }
+    await seedWordBank();
   }
 }

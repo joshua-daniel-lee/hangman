@@ -1,34 +1,29 @@
-# Hangman Studio — Phaser 3 + PostgreSQL + Pseudocode
+# Zookeeper Hangman — Phaser 3 + PostgreSQL (3rd–5th Grade Edition)
 
-An educational Hangman game designed with a fourth grader to play 5-to-10-letter vocabulary **Rounds** while peeking inside both the **Pseudocode** and the live **PostgreSQL** relational database powering every click.
+A bright **Light Mode** Lagoon Teal & Strawberry Pink Hangman game built with **Phaser 3**, **Next.js 15**, and **PostgreSQL**—featuring **Single Player** & **Pass-and-Play Multiplayer**, 8 **Animal Avatars**, a friendly 6-part **Zookeeper**, **3-misses-in-a-row Auto-Hints**, prominent **Category** banners, and procedural Web Audio music & sound effects.
 
 ## Quick Start (Docker Desktop + Node.js)
 
 ```bash
-# Spin up PostgreSQL, pgweb, schema/seed, and the Next.js + Phaser app:
 ./start.sh
 ```
 
-- **Hangman Game**: `http://localhost:8080`
-- **Database GUI (`pgweb`)**: `http://localhost:8081` (auto-falls back to `:8082` if `:8081` is already in use on your Mac)
+- **Play the Game**: `http://localhost:8080`
+- **Behind-the-Scenes Database GUI (`pgweb`)**: `http://localhost:8081` (auto-falls back to `:8082` if `:8081` is already bound on your Mac)
 
 ### Stopping & Resetting
 
 ```bash
-# Stop Next.js and Docker containers WITHOUT deleting saved Players, Scores, or custom Words:
-./stop.sh
-
-# Wipe the database volume back to factory starter Words (prompts for confirmation):
-./reset-db.sh
+./stop.sh      # Stops cleanly WITHOUT deleting saved Players, Avatars, Scores, or Words
+./reset-db.sh  # Confirmation-guarded wipe & re-seed back to the 96 starter 3rd–5th grade Words
 ```
 
-## Learning Surfaces
+## Customizing Art with Gemini + Pseudocode Companion Docs
 
-- **Pseudocode Companion Docs**: Read the standalone fourth-grade recipes in [`docs/pseudocode/`](./docs/pseudocode/) or toggle the live side-by-side **Pseudocode** drawer in the app, which auto-highlights whichever recipe just ran!
-- **Database X-Ray + `pgweb`**: Watch every `SELECT`, `INSERT`, and `UPDATE` in real time in the **Database X-Ray** drawer (secret **Words** stay masked while a **Round** is `in_progress`), or click **Open Database GUI (`pgweb`)** to inspect `players`, `words`, `rounds`, and `guesses` directly.
-- **Future Custom Character Seam**: Stick-figure rendering is isolated behind `CharacterDisplay` (`src/game/character/CharacterDisplay.ts` & `StickFigureDisplay.ts`) so a custom sprite sheet can be swapped in later without touching Round or database code.
+- **Drop-In Gemini Art Guide**: See [`docs/GEMINI-ART-GUIDE.md`](./docs/GEMINI-ART-GUIDE.md) for copy-paste Gemini prompts and instructions to drop custom PNGs into `public/assets/zookeeper/` and `public/assets/avatars/` (automatically detected at startup!).
+- **Kid-Friendly Pseudocode Companions**: Read [`docs/pseudocode/`](./docs/pseudocode/) alongside the code to see plain-English explanations of the game and database rules.
 
 ## Deploying Later to Vercel + Supabase
 
-1. Create a Supabase project and run [`src/server/db/schema.sql`](./src/server/db/schema.sql) followed by [`src/server/db/seed.sql`](./src/server/db/seed.sql) in the Supabase SQL Editor.
-2. Deploy this Next.js repo to Vercel with `DATABASE_URL` set to your Supabase PostgreSQL URI, leaving `NEXT_PUBLIC_PGWEB_URL` unset (use Supabase Studio's Table Editor as your cloud database GUI).
+1. Run [`src/server/db/schema.sql`](./src/server/db/schema.sql) and [`src/server/db/seed.sql`](./src/server/db/seed.sql) in the Supabase SQL Editor.
+2. Deploy to Vercel with `DATABASE_URL` set to your Supabase PostgreSQL URI.

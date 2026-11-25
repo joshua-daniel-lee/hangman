@@ -1,13 +1,11 @@
-import type { PseudocodeRecipeId } from "@/learning/pseudocode-recipes";
-import { ValidationError, validatePlayerName } from "@/shared/validation";
-import type {
-  DatabaseXRayEntry,
-  Player,
-  RoundView,
-  TelemetryEnvelope,
-} from "@/types/domain";
+import { isAnimalAvatarId, type AnimalAvatarId } from "@/shared/avatars";
+import {
+  ValidationError,
+  validateOptionalAvatar,
+  validatePlayerName,
+} from "@/shared/validation";
+import type { Player, RoundView } from "@/types/domain";
 import { getPool } from "./db/pool";
-import { XRayCollector } from "./db/xray";
 import { getActiveRoundForPlayer } from "./rounds";
 
 export { ValidationError, validatePlayerName };
@@ -15,6 +13,7 @@ export { ValidationError, validatePlayerName };
 interface PlayerRow {
   id: number;
   name: string;
+  avatar: string;
   score: number;
   wins: number;
   rounds_played: number;
@@ -22,9 +21,13 @@ interface PlayerRow {
 }
 
 function mapPlayerRow(row: PlayerRow): Player {
+  const avatar: AnimalAvatarId = isAnimalAvatarId(row.avatar)
+    ? row.avatar
+    : "panda";
   return {
     id: row.id,
     name: row.name,
+    avatar,
     score: Number(row.score),
     wins: Number(row.wins),
     roundsPlayed: Number(row.rounds_played),
@@ -35,110 +38,86 @@ function mapPlayerRow(row: PlayerRow): Player {
   };
 }
 
-export async function getPlayerById(
-  id: number,
-  xray?: XRayCollector
-): Promise<Player | null> {
+export async function getPlayerById(id: number): Promise<Player | null> {
   const pool = getPool();
-  const sql = `SELECT id, name, score, wins, rounds_played, created_at
-               FROM players
-               WHERE id = $1
-               LIMIT 1`;
-  const res = xray
-    ? await xray.query<PlayerRow>(pool, {
-        summary: `Looked up Player #${id} in the players table to get their updated Score and Wins.`,
-        tables: ["players"],
-        sql,
-        params: [id],
-      })
-    : await pool.query<PlayerRow>(sql, [id]);
-
+  const res = await pool.query<PlayerRow>(
+    `SELECT id, name, avatar, score, wins, rounds_played, created_at
+     FROM players
+     WHERE id = $1
+     LIMIT 1`,
+    [id]
+  );
   return res.rows.length > 0 ? mapPlayerRow(res.rows[0]) : null;
 }
 
-export async function listScoreboard(xray?: XRayCollector): Promise<Player[]> {
+export async function listScoreboard(): Promise<Player[]> {
   const pool = getPool();
-  const sql = `SELECT id, name, score, wins, rounds_played, created_at
-               FROM players
-               ORDER BY score DESC, wins DESC, name ASC`;
-  const result = xray
-    ? await xray.query<PlayerRow>(pool, {
-        summary:
-          "Read all Players from the players table sorted from highest Score to lowest for the family Scoreboard.",
-        tables: ["players"],
-        sql,
-      })
-    : await pool.query<PlayerRow>(sql);
-
+  const result = await pool.query<PlayerRow>(
+    `SELECT id, name, avatar, score, wins, rounds_played, created_at
+     FROM players
+     ORDER BY score DESC, wins DESC, name ASC`
+  );
   return result.rows.map(mapPlayerRow);
 }
 
-export async function getScoreboardWithXRay(): Promise<
-  { scoreboard: Player[] } & TelemetryEnvelope
-> {
-  const xray = new XRayCollector();
-  const scoreboard = await listScoreboard(xray);
-  const activeRecipeId: PseudocodeRecipeId = "select-or-create-player";
-  return {
-    scoreboard,
-    xrayEntries: xray.getEntries(),
-    activeRecipeId,
-  };
-}
-
 export async function selectOrCreatePlayer(
-  rawName: unknown
-): Promise<
-  {
-    player: Player;
-    isNewPlayer: boolean;
-    activeRound: RoundView | null;
-    scoreboard: Player[];
-  } & TelemetryEnvelope
-> {
+  rawName: unknown,
+  rawAvatar?: unknown
+): Promise<{
+  player: Player;
+  isNewPlayer: boolean;
+  activeRound: RoundView | null;
+  scoreboard: Player[];
+}> {
   const name = validatePlayerName(rawName);
+  const requestedAvatar = validateOptionalAvatar(rawAvatar);
   const pool = getPool();
-  const xray = new XRayCollector();
 
-  const existing = await xray.query<PlayerRow>(pool, {
-    summary: `Checked if a Player named "${name}" already exists (ignoring uppercase vs. lowercase).`,
-    tables: ["players"],
-    sql: `SELECT id, name, score, wins, rounds_played, created_at
-          FROM players
-          WHERE LOWER(name) = LOWER($1)
-          LIMIT 1`,
-    params: [name],
-  });
+  const existing = await pool.query<PlayerRow>(
+    `SELECT id, name, avatar, score, wins, rounds_played, created_at
+     FROM players
+     WHERE LOWER(name) = LOWER($1)
+     LIMIT 1`,
+    [name]
+  );
 
   let player: Player;
   let isNewPlayer = false;
 
   if (existing.rows.length > 0) {
-    player = mapPlayerRow(existing.rows[0]);
+    if (requestedAvatar && requestedAvatar !== existing.rows[0].avatar) {
+      const updated = await pool.query<PlayerRow>(
+        `UPDATE players
+         SET avatar = $1
+         WHERE id = $2
+         RETURNING id, name, avatar, score, wins, rounds_played, created_at`,
+        [requestedAvatar, existing.rows[0].id]
+      );
+      player = mapPlayerRow(updated.rows[0]);
+    } else {
+      player = mapPlayerRow(existing.rows[0]);
+    }
   } else {
+    const avatarToSave: AnimalAvatarId = requestedAvatar ?? "panda";
     try {
-      const inserted = await xray.query<PlayerRow>(pool, {
-        summary: `Added brand-new Player "${name}" to the players table starting at 0 points!`,
-        tables: ["players"],
-        sql: `INSERT INTO players (name)
-              VALUES ($1)
-              RETURNING id, name, score, wins, rounds_played, created_at`,
-        params: [name],
-      });
+      const inserted = await pool.query<PlayerRow>(
+        `INSERT INTO players (name, avatar)
+         VALUES ($1, $2)
+         RETURNING id, name, avatar, score, wins, rounds_played, created_at`,
+        [name, avatarToSave]
+      );
       player = mapPlayerRow(inserted.rows[0]);
       isNewPlayer = true;
     } catch (err: unknown) {
       const pgCode = (err as { code?: string })?.code;
       if (pgCode === "23505") {
-        const retry = await xray.query<PlayerRow>(pool, {
-          summary: `Found existing Player "${name}" after concurrent check.`,
-          tables: ["players"],
-          sql: `SELECT id, name, score, wins, rounds_played, created_at
-                FROM players
-                WHERE LOWER(name) = LOWER($1)
-                LIMIT 1`,
-          params: [name],
-        });
+        const retry = await pool.query<PlayerRow>(
+          `SELECT id, name, avatar, score, wins, rounds_played, created_at
+           FROM players
+           WHERE LOWER(name) = LOWER($1)
+           LIMIT 1`,
+          [name]
+        );
         player = mapPlayerRow(retry.rows[0]);
       } else {
         throw err;
@@ -146,15 +125,15 @@ export async function selectOrCreatePlayer(
     }
   }
 
-  const activeRound = await getActiveRoundForPlayer(player.id, xray);
-  const scoreboard = await listScoreboard(xray);
+  const [activeRound, scoreboard] = await Promise.all([
+    getActiveRoundForPlayer(player.id),
+    listScoreboard(),
+  ]);
 
   return {
     player,
     isNewPlayer,
     activeRound,
     scoreboard,
-    xrayEntries: xray.getEntries(),
-    activeRecipeId: "select-or-create-player",
   };
 }

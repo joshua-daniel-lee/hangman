@@ -1,39 +1,33 @@
-# Recipe 2: Pick an Unplayed Secret Word
+# Recipe 2: Escalating Difficulty Rounds & Multiplayer Rotations
 
-> **Paired Real Code Module:** `src/server/rounds.ts`
+> **Paired Real Code Modules:** `src/server/matches.ts` & `src/server/rounds.ts`
 
-How PostgreSQL chooses a 5-to-10-letter **Word** you haven't played yet—and keeps the letters hidden so nobody can peek!
+How **Single Player** and **Multiplayer** **Matches** ramp up from Warm-Up (`5–6` letters) to Challenge (`7–8` letters) to Master (`9–10` letters)!
 
 ## Plain-English Pseudocode
 
 ```text
-WHEN a Player starts a Round:
-  1. First check the "rounds" table for a Round with status = 'in_progress'.
-     IF one exists, resume that Round right where the Player left off!
-  2. OTHERWISE ask the "words" table for 1 random Word
-     that does NOT appear in any of this Player's past "rounds".
-  3. IF the Player has already played EVERY Word in the Word Bank:
-       Wrap around and pick 1 random Word from the whole "words" table.
-  4. INSERT a new row into "rounds" with:
-       - player_id (who is playing)
-       - word_id (which secret Word row was chosen)
-       - status = 'in_progress' and wrong_guesses = 0
-  5. Send ONLY the Category and blank slots [null, null, ...] to the browser
-     so the secret Word stays hidden!
+WHEN a Match starts or advances to the next Player's turn:
+  1. Look at the current Rotation number:
+       - Rotation 1 -> Difficulty Tier 1 (5 to 6 letters, +0 bonus)
+       - Rotation 2 -> Difficulty Tier 2 (7 to 8 letters, +15 bonus)
+       - Rotation 3 -> Difficulty Tier 3 (9 to 10 letters, +30 bonus)
+  2. Ask the "words" table for a 3rd-to-5th-grade Word in that length tier
+     that this Player has NOT played yet (wrapping around within that tier if needed).
+  3. In Multiplayer, everyone starts at 0 Match Score so new Players compete fairly,
+     and after every Player finishes Rotation 3, the highest Match Score wins the crown!
 ```
 
-## Real TypeScript & SQL Code
+## Real SQL & TypeScript Code
 
 ```sql
 SELECT w.id, w.word, w.category, w.letter_count
 FROM words w
-WHERE NOT EXISTS (
-  SELECT 1 FROM rounds r
-  WHERE r.player_id = $1 AND r.word_id = w.id
-)
+WHERE w.letter_count BETWEEN $2 AND $3
+  AND NOT EXISTS (
+    SELECT 1 FROM rounds r
+    WHERE r.player_id = $1 AND r.word_id = w.id
+  )
 ORDER BY RANDOM()
 LIMIT 1;
-
-INSERT INTO rounds (player_id, word_id, status, wrong_guesses, points_earned)
-VALUES ($1, $2, 'in_progress', 0, 0);
 ```

@@ -12,7 +12,9 @@ export const TEST_DATABASE_URL =
 
 let createdTestDb = false;
 
-export async function setupTestDatabase(options?: { seedWords?: boolean }): Promise<void> {
+export async function setupTestDatabase(options?: {
+  seedWords?: boolean;
+}): Promise<void> {
   process.env.DATABASE_URL = TEST_DATABASE_URL;
 
   if (!createdTestDb) {
@@ -34,19 +36,14 @@ export async function setupTestDatabase(options?: { seedWords?: boolean }): Prom
   await initializeDatabase({ seedWords: options?.seedWords ?? false });
 }
 
-export async function clearTestTables(options?: { seedWords?: boolean }): Promise<void> {
+export async function clearTestTables(options?: {
+  seedWords?: boolean;
+}): Promise<void> {
   process.env.DATABASE_URL = TEST_DATABASE_URL;
   const pool = getPool();
-  await pool.query(`
-    DO $$
-    BEGIN
-      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'guesses') THEN
-        EXECUTE 'TRUNCATE TABLE guesses, rounds, words, players RESTART IDENTITY CASCADE';
-      ELSIF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'players') THEN
-        EXECUTE 'TRUNCATE TABLE players RESTART IDENTITY CASCADE';
-      END IF;
-    END $$;
-  `);
+  await pool.query(
+    "TRUNCATE TABLE guesses, rounds, match_players, matches, words, players RESTART IDENTITY CASCADE"
+  );
   if (options?.seedWords) {
     await initializeDatabase({ seedWords: true });
   }
