@@ -1,20 +1,23 @@
 import * as Phaser from "phaser";
 import { getAnimalAvatarMeta, type AnimalAvatarId } from "@/shared/avatars";
 import { getDifficultyTierMeta } from "@/shared/tiers";
-import type { RoundView } from "@/types/domain";
+import type { MatchView, RoundView } from "@/types/domain";
 import { EventBus, type StageStatePayload } from "../EventBus";
 import {
+  addWinterZooBackdrop,
   buildPhaserPillButton,
   PHASER_UI_FONT,
   prefersReducedMotion,
   renderPhaserAvatar,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
 } from "../character/PhaserAvatarRenderer";
-import { ZookeeperDisplay } from "../character/ZookeeperDisplay";
+import { SnowmanDisplay } from "../character/SnowmanDisplay";
 
 const CATEGORY_META: Record<string, { icon: string; badgeFill: number }> = {
   Animals: { icon: "🐾", badgeFill: 0x008b99 },
   Space: { icon: "🚀", badgeFill: 0xff4d8d },
-  Nature: { icon: "🌿", badgeFill: 0x008b99 },
+  Nature: { icon: "❄️", badgeFill: 0x008b99 },
   Food: { icon: "🍓", badgeFill: 0xff4d8d },
   School: { icon: "🎒", badgeFill: 0x008b99 },
   Ocean: { icon: "🐬", badgeFill: 0x00b4c5 },
@@ -32,7 +35,7 @@ interface KeyButtonVisual {
 }
 
 export class RoundScene extends Phaser.Scene {
-  private zookeeperDisplay: ZookeeperDisplay;
+  private snowmanDisplay: SnowmanDisplay;
   private currentRound: RoundView | null = null;
   private playerAvatar: AnimalAvatarId = "panda";
   private playerName = "Player";
@@ -54,68 +57,75 @@ export class RoundScene extends Phaser.Scene {
 
   constructor() {
     super("RoundScene");
-    this.zookeeperDisplay = new ZookeeperDisplay();
+    this.snowmanDisplay = new SnowmanDisplay(345);
   }
 
   create(data?: { stageState?: StageStatePayload }): void {
-    this.cameras.main.setBackgroundColor("#ffffff");
+    this.cameras.main.setBackgroundColor("#e6f8fa");
     this.keyButtons.clear();
+    addWinterZooBackdrop(this, STAGE_WIDTH, STAGE_HEIGHT, 0.2);
     this.createParticleTextures();
 
-    // Sunny Light-Mode Zoo Stage Panel (Left)
+    // Left Frosted Snowman Stage Panel (412 x 452)
     const stageFrame = this.add.graphics();
-    stageFrame.fillStyle(0xf2fbfb, 1);
-    stageFrame.fillRoundedRect(18, 18, 252, 316, 18);
-    stageFrame.lineStyle(2, 0xcbe8ec, 1);
-    stageFrame.strokeRoundedRect(18, 18, 252, 316, 18);
+    stageFrame.fillStyle(0xffffff, 0.9);
+    stageFrame.fillRoundedRect(32, 26, 412, 452, 24);
+    stageFrame.lineStyle(2.5, 0x67b7c1, 1);
+    stageFrame.strokeRoundedRect(32, 26, 412, 452, 24);
 
     this.add
-      .text(144, 38, "SUNNY ZOO STAGE", {
+      .text(238, 52, "❄️ WINTER ZOO SNOWMAN", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "11px",
+        fontSize: "14px",
         fontStyle: "700",
         color: "#008b99",
       })
       .setOrigin(0.5, 0.5);
 
-    this.zookeeperDisplay.mount(this, 144, 184);
+    this.snowmanDisplay.mount(this, 238, 250);
 
     this.missesBadgeText = this.add
-      .text(144, 314, "6 of 6 chances left", {
+      .text(238, 450, "6 of 6 snowballs left", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "13px",
+        fontSize: "17px",
         fontStyle: "700",
         color: "#003b44",
       })
       .setOrigin(0.5, 0.5);
 
-    // Active Player Avatar Pill + Big Category Signpost + Word Tiles (Right)
-    this.avatarGroup = this.add.container(292, 20);
-    this.categorySignpost = this.add.container(558, 86);
-    this.slotsGroup = this.add.container(292, 146);
-    this.streakDotsGroup = this.add.container(292, 224);
+    // Right Frosted Word & Category Stage Panel (784 x 452)
+    const rightFrame = this.add.graphics();
+    rightFrame.fillStyle(0xffffff, 0.92);
+    rightFrame.fillRoundedRect(464, 26, 784, 452, 24);
+    rightFrame.lineStyle(2.5, 0x67b7c1, 1);
+    rightFrame.strokeRoundedRect(464, 26, 784, 452, 24);
+
+    this.avatarGroup = this.add.container(488, 44);
+    this.categorySignpost = this.add.container(856, 142);
+    this.slotsGroup = this.add.container(492, 206);
+    this.streakDotsGroup = this.add.container(496, 326);
 
     this.statusBanner = this.add.text(
-      292,
-      252,
+      496,
+      356,
       "Tap a letter pill below or press A–Z on your keyboard!",
       {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "15px",
+        fontSize: "20px",
         fontStyle: "600",
         color: "#2b636b",
-        wordWrap: { width: 530 },
+        wordWrap: { width: 724 },
       }
     );
 
     const nextBtn = buildPhaserPillButton(this, {
-      x: 416,
-      y: 312,
-      width: 248,
-      height: 44,
+      x: 856,
+      y: 432,
+      width: 332,
+      height: 54,
       label: "Play Next Round →",
       variant: "pink",
-      fontSize: "15px",
+      fontSize: "20px",
       onClick: () => EventBus.emit("next-round-requested", {}),
     });
     nextBtn.container.setVisible(false);
@@ -123,13 +133,13 @@ export class RoundScene extends Phaser.Scene {
     this.nextRoundCtaLabel = nextBtn.labelText;
 
     const revealBtn = buildPhaserPillButton(this, {
-      x: 718,
-      y: 312,
-      width: 204,
-      height: 40,
-      label: "Give Up / Reveal Word",
+      x: 1126,
+      y: 68,
+      width: 196,
+      height: 44,
+      label: "Reveal Word",
       variant: "outline",
-      fontSize: "13px",
+      fontSize: "15px",
       onClick: () => EventBus.emit("reveal-word-requested", {}),
     });
     revealBtn.container.setVisible(false);
@@ -182,24 +192,24 @@ export class RoundScene extends Phaser.Scene {
     if (!this.textures.exists("particle-teal-star")) {
       const g1 = this.make.graphics({ x: 0, y: 0 });
       g1.fillStyle(0x00b4c5, 1);
-      g1.fillCircle(6, 6, 6);
-      g1.generateTexture("particle-teal-star", 12, 12);
+      g1.fillCircle(7, 7, 7);
+      g1.generateTexture("particle-teal-star", 14, 14);
       g1.destroy();
     }
 
     if (!this.textures.exists("particle-pink-confetti")) {
       const g2 = this.make.graphics({ x: 0, y: 0 });
       g2.fillStyle(0xff4d8d, 1);
-      g2.fillRoundedRect(0, 0, 12, 8, 3);
-      g2.generateTexture("particle-pink-confetti", 12, 8);
+      g2.fillRoundedRect(0, 0, 14, 9, 3);
+      g2.generateTexture("particle-pink-confetti", 14, 9);
       g2.destroy();
     }
 
     if (!this.textures.exists("particle-gold-sparkle")) {
       const g3 = this.make.graphics({ x: 0, y: 0 });
       g3.fillStyle(0xffb703, 1);
-      g3.fillCircle(5, 5, 5);
-      g3.generateTexture("particle-gold-sparkle", 10, 10);
+      g3.fillCircle(6, 6, 6);
+      g3.generateTexture("particle-gold-sparkle", 12, 12);
       g3.destroy();
     }
   }
@@ -213,27 +223,27 @@ export class RoundScene extends Phaser.Scene {
     if (prefersReducedMotion()) return;
 
     const emitter = this.add.particles(x, y, texture, {
-      speed: { min: 65, max: 210 },
+      speed: { min: 80, max: 250 },
       angle: { min: 200, max: 340 },
-      gravityY: 320,
-      scale: { start: 1, end: 0 },
-      lifespan: 720,
+      gravityY: 340,
+      scale: { start: 1.1, end: 0 },
+      lifespan: 760,
       emitting: false,
     });
     emitter.explode(quantity);
-    this.time.delayedCall(800, () => emitter.destroy());
+    this.time.delayedCall(820, () => emitter.destroy());
   }
 
   private showerWinConfetti(): void {
     if (prefersReducedMotion()) return;
 
-    for (const [idx, x] of [210, 390, 560, 720].entries()) {
+    for (const [idx, x] of [300, 560, 820, 1080].entries()) {
       this.time.delayedCall(idx * 90, () => {
         this.burstParticles(
           idx % 2 === 0 ? "particle-pink-confetti" : "particle-teal-star",
           x,
-          95,
-          18
+          120,
+          22
         );
       });
     }
@@ -243,8 +253,8 @@ export class RoundScene extends Phaser.Scene {
     if (!this.activeAvatarBadgeNode || prefersReducedMotion()) return;
     this.tweens.add({
       targets: this.activeAvatarBadgeNode,
-      y: 12,
-      scale: 1.22,
+      y: 16,
+      scale: 1.24,
       duration: 190,
       yoyo: true,
       repeat: 2,
@@ -258,22 +268,22 @@ export class RoundScene extends Phaser.Scene {
       window.removeEventListener("keydown", this.keydownHandler);
       this.keydownHandler = undefined;
     }
-    this.zookeeperDisplay.destroy();
+    this.snowmanDisplay.destroy();
   }
 
   private buildKeyboard(): void {
     const rows = ["ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ"];
-    const keyWidth = 76;
-    const keyHeight = 43;
-    const gapX = 10;
-    const gapY = 10;
-    const startY = 374;
+    const keyWidth = 116;
+    const keyHeight = 54;
+    const gapX = 14;
+    const gapY = 12;
+    const startY = 524;
 
     rows.forEach((rowChars, rowIndex) => {
       const letters = [...rowChars];
       const totalRowWidth =
         letters.length * keyWidth + (letters.length - 1) * gapX;
-      const startX = (840 - totalRowWidth) / 2 + keyWidth / 2;
+      const startX = (STAGE_WIDTH - totalRowWidth) / 2 + keyWidth / 2;
       const y = startY + rowIndex * (keyHeight + gapY);
 
       letters.forEach((letter, colIndex) => {
@@ -283,7 +293,7 @@ export class RoundScene extends Phaser.Scene {
         const label = this.add
           .text(0, 0, letter, {
             fontFamily: PHASER_UI_FONT,
-            fontSize: "15px",
+            fontSize: "22px",
             fontStyle: "700",
             color: "#003b44",
           })
@@ -362,7 +372,7 @@ export class RoundScene extends Phaser.Scene {
     if (state === "hit") {
       bg.fillStyle(0xd9f7fa, 1);
       bg.fillRoundedRect(-width / 2, -height / 2, width, height, radius);
-      bg.lineStyle(2, 0x008b99, 1);
+      bg.lineStyle(2.5, 0x008b99, 1);
       bg.strokeRoundedRect(-width / 2, -height / 2, width, height, radius);
       label.setColor("#006b76");
       return;
@@ -371,14 +381,14 @@ export class RoundScene extends Phaser.Scene {
     if (state === "hint") {
       bg.fillStyle(0xfff8db, 1);
       bg.fillRoundedRect(-width / 2, -height / 2, width, height, radius);
-      bg.lineStyle(2, 0xff4d8d, 1);
+      bg.lineStyle(2.5, 0xff4d8d, 1);
       bg.strokeRoundedRect(-width / 2, -height / 2, width, height, radius);
       label.setColor("#b81d58");
       return;
     }
 
     if (state === "miss") {
-      bg.fillStyle(0xf2fbfb, 1);
+      bg.fillStyle(0xf2fbfb, 0.86);
       bg.fillRoundedRect(-width / 2, -height / 2, width, height, radius);
       bg.lineStyle(1.5, 0xcbe8ec, 1);
       bg.strokeRoundedRect(-width / 2, -height / 2, width, height, radius);
@@ -387,15 +397,18 @@ export class RoundScene extends Phaser.Scene {
     }
 
     if (state === "disabled") {
-      bg.fillStyle(0xf2fbfb, 1);
+      bg.fillStyle(0xf2fbfb, 0.78);
       bg.fillRoundedRect(-width / 2, -height / 2, width, height, radius);
-      bg.lineStyle(1, 0xcbe8ec, 1);
+      bg.lineStyle(1.5, 0xcbe8ec, 1);
       bg.strokeRoundedRect(-width / 2, -height / 2, width, height, radius);
       label.setColor("#9bbac0");
       return;
     }
 
-    bg.fillStyle(0xffffff, 1);
+    // Tactile crisp white key pill with teal bottom lip
+    bg.fillStyle(0x67b7c1, 1);
+    bg.fillRoundedRect(-width / 2, -height / 2 + 3, width, height, radius);
+    bg.fillStyle(0xffffff, 0.98);
     bg.fillRoundedRect(-width / 2, -height / 2, width, height, radius);
     bg.lineStyle(2, 0x67b7c1, 1);
     bg.strokeRoundedRect(-width / 2, -height / 2, width, height, radius);
@@ -423,7 +436,7 @@ export class RoundScene extends Phaser.Scene {
     if (!visual || prefersReducedMotion()) return;
     this.tweens.add({
       targets: visual.container,
-      x: { from: visual.baseX - 5, to: visual.baseX + 5 },
+      x: { from: visual.baseX - 6, to: visual.baseX + 6 },
       duration: 45,
       yoyo: true,
       repeat: 2,
@@ -446,10 +459,10 @@ export class RoundScene extends Phaser.Scene {
       this.nextRoundCtaLabel.setText(payload.nextActionLabel);
     }
 
-    this.renderPlayerAvatarChip(round);
+    this.renderPlayerAvatarChip(round, payload.match);
 
     if (!round) {
-      this.zookeeperDisplay.reset();
+      this.snowmanDisplay.reset();
       this.categorySignpost?.removeAll(true);
       this.slotsGroup?.removeAll(true);
       this.streakDotsGroup?.removeAll(true);
@@ -465,8 +478,8 @@ export class RoundScene extends Phaser.Scene {
     const isBrandNewRound = prevRoundId !== round.id;
 
     if (round.status === "won") {
-      this.zookeeperDisplay.setWrongGuesses(round.wrongGuesses);
-      this.zookeeperDisplay.playWin();
+      this.snowmanDisplay.setWrongGuesses(round.wrongGuesses);
+      this.snowmanDisplay.playWin();
       this.playAvatarCheer();
       this.nextRoundCta?.setVisible(true);
       this.revealWordBtn?.setVisible(false);
@@ -474,34 +487,33 @@ export class RoundScene extends Phaser.Scene {
         this.showerWinConfetti();
       }
     } else if (round.status === "lost") {
-      // Completed Zookeeper waves & gently guides the mischievous animal home on both 6th miss & Give Up / Reveal Word!
-      this.zookeeperDisplay.playLoss(this.playerAvatar);
+      this.snowmanDisplay.playLoss(this.playerAvatar);
       this.nextRoundCta?.setVisible(true);
       this.revealWordBtn?.setVisible(false);
     } else {
       this.nextRoundCta?.setVisible(false);
       this.revealWordBtn?.setVisible(true);
-      this.zookeeperDisplay.setWrongGuesses(round.wrongGuesses);
+      this.snowmanDisplay.setWrongGuesses(round.wrongGuesses);
 
       if (payload.autoHintLetter) {
-        this.zookeeperDisplay.showSpeechBubble(
+        this.snowmanDisplay.showSpeechBubble(
           `3 misses! Free hint: '${payload.autoHintLetter}'!`
         );
-        this.burstParticles("particle-gold-sparkle", 545, 175, 22);
+        this.burstParticles("particle-gold-sparkle", 856, 240, 26);
       } else if (isBrandNewRound) {
-        this.zookeeperDisplay.hideSpeechBubble();
+        this.snowmanDisplay.hideSpeechBubble();
       } else if (round.guessedLetters.length > prevGuessCount) {
         const latest = round.guessedLetters[round.guessedLetters.length - 1];
         if (latest.isCorrect) {
-          this.zookeeperDisplay.hideSpeechBubble();
-          this.burstParticles("particle-teal-star", 545, 175, 16);
+          this.snowmanDisplay.hideSpeechBubble();
+          this.burstParticles("particle-teal-star", 856, 240, 20);
         }
       }
     }
 
     const remaining = Math.max(0, round.maxWrongGuesses - round.wrongGuesses);
     this.missesBadgeText?.setText(
-      `${remaining} of ${round.maxWrongGuesses} chances left`
+      `${remaining} of ${round.maxWrongGuesses} snowballs left`
     );
 
     this.renderCategorySignpost(round, isBrandNewRound);
@@ -514,38 +526,45 @@ export class RoundScene extends Phaser.Scene {
     }
   }
 
-  private renderPlayerAvatarChip(round: RoundView | null): void {
+  private renderPlayerAvatarChip(
+    round: RoundView | null,
+    match: MatchView | null
+  ): void {
     if (!this.avatarGroup) return;
     this.avatarGroup.removeAll(true);
 
     const meta = getAnimalAvatarMeta(this.playerAvatar);
+    const chipWidth = round?.status === "in_progress" ? 520 : 736;
+
     const chipBg = this.add.graphics();
     chipBg.fillStyle(0xfff0f6, 1);
-    chipBg.lineStyle(1.5, 0xff4d8d, 1);
-    chipBg.fillRoundedRect(0, 0, 528, 36, 18);
-    chipBg.strokeRoundedRect(0, 0, 528, 36, 18);
+    chipBg.lineStyle(2, 0xff4d8d, 1);
+    chipBg.fillRoundedRect(0, 0, chipWidth, 48, 24);
+    chipBg.strokeRoundedRect(0, 0, chipWidth, 48, 24);
 
     const avatarNode = renderPhaserAvatar(
       this,
-      20,
-      18,
+      26,
+      24,
       this.playerAvatar,
-      15
+      21
     );
     this.activeAvatarBadgeNode = avatarNode;
 
-    const tierLabel = getDifficultyTierMeta(
-      round?.difficultyTier ?? 1
-    ).roundChipLabel;
+    const tierMeta = getDifficultyTierMeta(round?.difficultyTier ?? 1);
+    const scoreBit =
+      match?.mode === "multiplayer"
+        ? `R${match.currentRotation}/${match.totalRotations}`
+        : `Tier ${tierMeta.tier} ${tierMeta.title}`;
 
     const label = this.add
       .text(
-        42,
-        18,
-        `${this.playerName} (${meta.label})  ·  ${tierLabel}`,
+        56,
+        24,
+        `${this.playerName} (${meta.label})  ·  ${scoreBit} (${tierMeta.minLen}–${tierMeta.maxLen} Letters)`,
         {
           fontFamily: PHASER_UI_FONT,
-          fontSize: "13px",
+          fontSize: "17px",
           fontStyle: "700",
           color: "#003b44",
         }
@@ -567,36 +586,35 @@ export class RoundScene extends Phaser.Scene {
       badgeFill: 0x008b99,
     };
 
-    // DESIGN.md {typography.category-banner}: 26px (24px–28px range)
-    const bannerText = `${meta.icon} ${round.category.toUpperCase()} · ${round.letterCount} LETTERS`;
+    const bannerText = `${meta.icon}  CATEGORY: ${round.category.toUpperCase()}  ·  ${round.letterCount} LETTERS`;
     const label = this.add
       .text(0, 0, bannerText, {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "26px",
+        fontSize: "28px",
         fontStyle: "700",
         color: "#ffffff",
       })
       .setOrigin(0.5, 0.5);
 
-    const width = Math.min(536, Math.max(330, label.width + 44));
-    if (label.width + 28 > width) {
-      label.setFontSize(24);
+    const width = Math.min(736, Math.max(460, label.width + 56));
+    if (label.width + 36 > width) {
+      label.setFontSize(25);
     }
-    const height = 52;
+    const height = 64;
 
     const outerGlow = this.add.graphics();
     outerGlow.fillStyle(0xd9f7fa, 1);
     outerGlow.fillRoundedRect(
-      -width / 2 - 5,
-      -height / 2 - 5,
-      width + 10,
-      height + 10,
-      height / 2 + 5
+      -width / 2 - 6,
+      -height / 2 - 6,
+      width + 12,
+      height + 12,
+      height / 2 + 6
     );
 
     const pillBg = this.add.graphics();
     pillBg.fillStyle(meta.badgeFill, 1);
-    pillBg.lineStyle(2.5, 0x003b44, 1);
+    pillBg.lineStyle(3, 0x003b44, 1);
     pillBg.fillRoundedRect(-width / 2, -height / 2, width, height, height / 2);
     pillBg.strokeRoundedRect(
       -width / 2,
@@ -624,13 +642,15 @@ export class RoundScene extends Phaser.Scene {
     this.slotsGroup.removeAll(true);
 
     const count = round.letterCount;
-    const maxAreaWidth = 528;
-    const gap = count >= 9 ? 6 : 8;
+    const maxAreaWidth = 728;
+    const gap = count >= 9 ? 8 : 12;
     const slotWidth = Math.min(
-      54,
+      82,
       Math.floor((maxAreaWidth - gap * (count - 1)) / count)
     );
-    const slotHeight = 64;
+    const slotHeight = 92;
+    const totalRowWidth = count * slotWidth + (count - 1) * gap;
+    const offsetX = Math.max(0, Math.floor((maxAreaWidth - totalRowWidth) / 2));
 
     const hintedSet = new Set(
       round.guessedLetters.filter((g) => g.isHint).map((g) => g.letter)
@@ -638,7 +658,7 @@ export class RoundScene extends Phaser.Scene {
     const fullChars = round.revealedWord ? [...round.revealedWord] : null;
 
     for (let i = 0; i < count; i++) {
-      const x = i * (slotWidth + gap);
+      const x = offsetX + i * (slotWidth + gap);
       const revealed = round.maskedLetters[i];
       const fallbackChar = fullChars ? fullChars[i] : "";
       const displayChar =
@@ -649,24 +669,24 @@ export class RoundScene extends Phaser.Scene {
       const box = this.add.graphics();
       if (isHintedSlot) {
         box.fillStyle(0xfff8db, 1);
-        box.lineStyle(2.5, 0xff4d8d, 1);
+        box.lineStyle(3, 0xff4d8d, 1);
       } else if (revealed) {
         box.fillStyle(0xd9f7fa, 1);
-        box.lineStyle(2.5, 0x008b99, 1);
+        box.lineStyle(3, 0x008b99, 1);
       } else if (wasUnrevealedOnLoss) {
         box.fillStyle(0xfff0f6, 1);
-        box.lineStyle(2.5, 0xff4d8d, 1);
+        box.lineStyle(3, 0xff4d8d, 1);
       } else {
         box.fillStyle(0xffffff, 1);
-        box.lineStyle(2.5, 0x003b44, 1);
+        box.lineStyle(3, 0x003b44, 1);
       }
-      box.fillRoundedRect(x, 0, slotWidth, slotHeight, 10);
-      box.strokeRoundedRect(x, 0, slotWidth, slotHeight, 10);
+      box.fillRoundedRect(x, 0, slotWidth, slotHeight, 12);
+      box.strokeRoundedRect(x, 0, slotWidth, slotHeight, 12);
 
       const charText = this.add
         .text(x + slotWidth / 2, slotHeight / 2, displayChar, {
           fontFamily: PHASER_UI_FONT,
-          fontSize: count >= 9 ? "24px" : "29px",
+          fontSize: count >= 9 ? "36px" : "42px",
           fontStyle: "700",
           color: wasUnrevealedOnLoss ? "#b81d58" : "#003b44",
         })
@@ -686,15 +706,15 @@ export class RoundScene extends Phaser.Scene {
     for (let i = 0; i < 3; i++) {
       const filled = i < round.consecutiveMisses;
       g.fillStyle(filled ? 0xff4d8d : 0xd9f7fa, 1);
-      g.lineStyle(1.5, filled ? 0xb81d58 : 0x008b99, 1);
-      g.fillCircle(8 + i * 18, 10, 6);
-      g.strokeCircle(8 + i * 18, 10, 6);
+      g.lineStyle(2, filled ? 0xb81d58 : 0x008b99, 1);
+      g.fillCircle(10 + i * 24, 10, 8);
+      g.strokeCircle(10 + i * 24, 10, 8);
     }
 
     const hintLabel = this.add
-      .text(62, 10, "3 misses in a row = Free Zookeeper Auto-Hint!", {
+      .text(84, 10, "3 misses in a row = Free Snowman Auto-Hint!", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "12px",
+        fontSize: "16px",
         fontStyle: "600",
         color: "#2b636b",
       })
@@ -728,7 +748,7 @@ export class RoundScene extends Phaser.Scene {
     if (autoHintLetter) {
       this.statusBanner.setColor("#b81d58");
       this.statusBanner.setText(
-        `Zookeeper Auto-Hint! Revealed '${autoHintLetter}' for free after 3 misses in a row!`
+        `❄️ Snowman Auto-Hint! Revealed '${autoHintLetter}' for free after 3 misses in a row!`
       );
       return;
     }
@@ -743,7 +763,7 @@ export class RoundScene extends Phaser.Scene {
       this.statusBanner.setText(
         last.isCorrect
           ? `Nice hit! '${last.letter}' is in the Word!`
-          : `No '${last.letter}' — part ${round.wrongGuesses} of 6 added to the Zookeeper.`
+          : `No '${last.letter}' — snowball part ${round.wrongGuesses} of 6 added to the Snowman.`
       );
     }
   }

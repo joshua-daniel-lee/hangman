@@ -1,12 +1,12 @@
 export const ANIMAL_AVATAR_IDS = [
   "panda",
-  "fox",
   "penguin",
-  "lion",
-  "koala",
-  "dolphin",
-  "bunny",
-  "frog",
+  "tiger",
+  "otter",
+  "capybara",
+  "sloth",
+  "giraffe",
+  "elephant",
 ] as const;
 
 export type AnimalAvatarId = (typeof ANIMAL_AVATAR_IDS)[number];
@@ -14,85 +14,67 @@ export type AnimalAvatarId = (typeof ANIMAL_AVATAR_IDS)[number];
 export interface AnimalAvatarMeta {
   id: AnimalAvatarId;
   label: string;
+  artPath: string;
   bgHex: string;
   ringHex: string;
-  primaryColor: number;
-  secondaryColor: number;
-  earStyle: "round" | "pointed" | "flipper" | "mane" | "fluffy" | "fin" | "tall" | "eyes";
 }
 
 export const ANIMAL_AVATARS: readonly AnimalAvatarMeta[] = [
   {
     id: "panda",
     label: "Panda",
+    artPath: "/art/Panda.jpeg",
     bgHex: "#D9F7FA",
     ringHex: "#008B99",
-    primaryColor: 0xffffff,
-    secondaryColor: 0x003b44,
-    earStyle: "round",
-  },
-  {
-    id: "fox",
-    label: "Fox",
-    bgHex: "#FFF0F6",
-    ringHex: "#FF4D8D",
-    primaryColor: 0xff7a45,
-    secondaryColor: 0xfff5ee,
-    earStyle: "pointed",
   },
   {
     id: "penguin",
     label: "Penguin",
-    bgHex: "#D9F7FA",
-    ringHex: "#008B99",
-    primaryColor: 0x155263,
-    secondaryColor: 0xffffff,
-    earStyle: "flipper",
-  },
-  {
-    id: "lion",
-    label: "Lion",
-    bgHex: "#FFF8DB",
-    ringHex: "#FF4D8D",
-    primaryColor: 0xffc857,
-    secondaryColor: 0xe07a22,
-    earStyle: "mane",
-  },
-  {
-    id: "koala",
-    label: "Koala",
-    bgHex: "#D9F7FA",
-    ringHex: "#008B99",
-    primaryColor: 0x8fb8c2,
-    secondaryColor: 0xffffff,
-    earStyle: "fluffy",
-  },
-  {
-    id: "dolphin",
-    label: "Dolphin",
-    bgHex: "#D9F7FA",
-    ringHex: "#00B4C5",
-    primaryColor: 0x3ec1d3,
-    secondaryColor: 0xe8fcff,
-    earStyle: "fin",
-  },
-  {
-    id: "bunny",
-    label: "Bunny",
+    artPath: "/art/Penguin.jpeg",
     bgHex: "#FFF0F6",
     ringHex: "#FF4D8D",
-    primaryColor: 0xffb3cf,
-    secondaryColor: 0xffffff,
-    earStyle: "tall",
   },
   {
-    id: "frog",
-    label: "Frog",
-    bgHex: "#E3FAEC",
+    id: "tiger",
+    label: "Tiger",
+    artPath: "/art/Tiger.jpeg",
+    bgHex: "#FFF8DB",
     ringHex: "#008B99",
-    primaryColor: 0x4cd97b,
-    secondaryColor: 0xd9f7fa,
-    earStyle: "eyes",
+  },
+  {
+    id: "otter",
+    label: "Otter",
+    artPath: "/art/Otter.jpeg",
+    bgHex: "#FFF0F6",
+    ringHex: "#FF4D8D",
+  },
+  {
+    id: "capybara",
+    label: "Capybara",
+    artPath: "/art/Capybara.jpeg",
+    bgHex: "#D9F7FA",
+    ringHex: "#008B99",
+  },
+  {
+    id: "sloth",
+    label: "Sloth",
+    artPath: "/art/Sloth.jpeg",
+    bgHex: "#FFF0F6",
+    ringHex: "#FF4D8D",
+  },
+  {
+    id: "giraffe",
+    label: "Giraffe",
+    artPath: "/art/Giraffe.jpeg",
+    bgHex: "#FFF8DB",
+    ringHex: "#008B99",
+  },
+  {
+    id: "elephant",
+    label: "Elephant",
+    artPath: "/art/Elephant.jpeg",
+    bgHex: "#D9F7FA",
+    ringHex: "#00B4C5",
   },
 ] as const;
 

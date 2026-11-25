@@ -7,7 +7,7 @@ import {
   teardownTestDatabase,
 } from "./helpers/test-db";
 
-describe("v2 01: Auto-capitalized Players, Animal Avatars, & pure game payloads", () => {
+describe("v2 01: Auto-capitalized Players, Winter Zoo Animal Avatars, & pure game payloads", () => {
   beforeAll(async () => {
     await setupTestDatabase({ seedWords: false });
   });
@@ -25,7 +25,7 @@ describe("v2 01: Auto-capitalized Players, Animal Avatars, & pure game payloads"
       new Request("http://localhost:8080/api/players", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "  uncle   josh  ", avatar: "fox" }),
+        body: JSON.stringify({ name: "  uncle   josh  ", avatar: "capybara" }),
       })
     );
     expect(createRes.status).toBe(200);
@@ -33,29 +33,33 @@ describe("v2 01: Auto-capitalized Players, Animal Avatars, & pure game payloads"
 
     expect(created.player).toMatchObject({
       name: "Uncle Josh",
-      avatar: "fox",
+      avatar: "capybara",
       score: 0,
       wins: 0,
       roundsPlayed: 0,
     });
     expect(created.isNewPlayer).toBe(true);
-    // Pure game API: no developer SQL telemetry or Pseudocode recipe IDs
     expect(created.xrayEntries).toBeUndefined();
     expect(created.activeRecipeId).toBeUndefined();
 
     // Direct PostgreSQL INSERT & UPDATE also auto-capitalize via trigger!
     const pool = getPool();
     const rawInsert = await pool.query<{ name: string; avatar: string }>(
-      `INSERT INTO players (name, avatar) VALUES ('  mAYA   lEE ', 'koala') RETURNING name, avatar`
+      `INSERT INTO players (name, avatar) VALUES ('  mAYA   lEE ', 'otter') RETURNING name, avatar`
     );
-    expect(rawInsert.rows[0]).toEqual({ name: "Maya Lee", avatar: "koala" });
+    expect(rawInsert.rows[0]).toEqual({ name: "Maya Lee", avatar: "otter" });
 
     const listRes = await GET();
     const listed = await listRes.json();
     expect(listed.xrayEntries).toBeUndefined();
-    expect(listed.scoreboard.map((p: { name: string; avatar: string }) => [p.name, p.avatar])).toEqual([
-      ["Maya Lee", "koala"],
-      ["Uncle Josh", "fox"],
+    expect(
+      listed.scoreboard.map((p: { name: string; avatar: string }) => [
+        p.name,
+        p.avatar,
+      ])
+    ).toEqual([
+      ["Maya Lee", "otter"],
+      ["Uncle Josh", "capybara"],
     ]);
   });
 
@@ -86,11 +90,11 @@ describe("v2 01: Auto-capitalized Players, Animal Avatars, & pure game payloads"
       new Request("http://localhost:8080/api/players", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "maya", avatar: "dolphin" }),
+        body: JSON.stringify({ name: "maya", avatar: "sloth" }),
       })
     );
     const switched = await switchRes.json();
-    expect(switched.player.avatar).toBe("dolphin");
+    expect(switched.player.avatar).toBe("sloth");
   });
 
   test("rejects invalid Player display names and unsupported Animal Avatar IDs", async () => {

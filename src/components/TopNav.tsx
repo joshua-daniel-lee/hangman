@@ -8,12 +8,14 @@ import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
 interface TopNavProps {
   activeMatch: MatchView | null;
   isOnStartScreen: boolean;
+  onOpenAddWord: () => void;
   onGoHome: () => void;
 }
 
 export function TopNav({
   activeMatch,
   isOnStartScreen,
+  onOpenAddWord,
   onGoHome,
 }: TopNavProps) {
   const [audioState, setAudioState] = useState({
@@ -32,24 +34,52 @@ export function TopNav({
     <header className="top-nav-header">
       <div className="container-inner top-nav-bar">
         <div className="brand-lockup">
-          <span className="brand-badge-duo" aria-hidden="true">
-            <span className="dot-teal" />
-            <span className="dot-pink" />
+          <span aria-hidden="true" style={{ fontSize: "22px" }}>
+            ⛄
           </span>
-          <span>Zookeeper Hangman</span>
+          <span>Snowman Hangman</span>
 
-          {activeMatch && activeMatch.status === "in_progress" && currentPlayer ? (
-            <span className="badge-pill badge-pink">
-              <AnimalAvatarIllustration avatar={currentPlayer.avatar} size={22} />
-              {activeMatch.mode === "multiplayer"
-                ? `Round ${activeMatch.currentRotation}/${activeMatch.totalRotations} · ${currentPlayer.name} (${currentPlayer.matchScore} pts)`
-                : `${currentPlayer.name} · ${currentPlayer.careerScore} pts`}
-            </span>
+          {activeMatch &&
+          activeMatch.status === "in_progress" &&
+          currentPlayer &&
+          !isOnStartScreen ? (
+            activeMatch.mode === "multiplayer" ? (
+              <div
+                style={{
+                  display: "inline-flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "6px",
+                }}
+              >
+                {activeMatch.participants.map((p) => (
+                  <span
+                    key={p.playerId}
+                    className={`badge-pill ${
+                      p.playerId === currentPlayer.playerId
+                        ? "badge-pink"
+                        : "badge-teal"
+                    }`}
+                  >
+                    <AnimalAvatarIllustration avatar={p.avatar} size={22} />
+                    {p.name}: {p.matchScore} pts
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className="badge-pill badge-pink">
+                <AnimalAvatarIllustration
+                  avatar={currentPlayer.avatar}
+                  size={24}
+                />
+                {currentPlayer.name} · Round #{activeMatch.currentRotation} ·{" "}
+                {currentPlayer.careerScore} pts
+              </span>
+            )
           ) : null}
         </div>
 
         <nav aria-label="Primary" className="nav-actions">
-          {/* Stable labels + aria-pressed per modern-web-guidance motion/accessibility */}
           <button
             type="button"
             className="btn-pill btn-outline"
@@ -80,6 +110,17 @@ export function TopNav({
               {audioState.sfxMuted ? "🔕" : "🔊"}
             </span>{" "}
             Sound Effects
+          </button>
+
+          <button
+            type="button"
+            className="btn-pill btn-outline"
+            onClick={() => {
+              gameAudio.playButtonPop();
+              onOpenAddWord();
+            }}
+          >
+            + Add Word
           </button>
 
           {!isOnStartScreen ? (

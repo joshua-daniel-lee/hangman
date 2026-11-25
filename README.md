@@ -1,6 +1,6 @@
-# Zookeeper Hangman — Phaser 3 + PostgreSQL (3rd–5th Grade Edition)
+# Snowman Hangman — Winter Zoo Edition (Phaser 3 + PostgreSQL)
 
-A bright **Light Mode** Lagoon Teal & Strawberry Pink Hangman game built with **Phaser 3**, **Next.js 15**, and **PostgreSQL**—featuring **Single Player** & **Pass-and-Play Multiplayer**, 8 **Animal Avatars**, a friendly 6-part **Zookeeper**, **3-misses-in-a-row Auto-Hints**, prominent **Category** banners, and procedural Web Audio music & sound effects.
+A bright **Light Mode** Lagoon Teal & Strawberry Pink Winter Zoo Hangman game built with **Phaser 3**, **Next.js 15**, and **PostgreSQL**—optimized for **MacBook Air** widescreen viewports (`1280 × 720` 16:9 HD stage) and featuring **Single Player** & **Pass-and-Play Multiplayer**, 8 custom **Winter Zoo Animal Avatars** (`Panda`, `Penguin`, `Tiger`, `Otter`, `Capybara`, `Sloth`, `Giraffe`, `Elephant`), a 6-part **Snowman**, **3-misses-in-a-row Auto-Hints**, prominent **Category** banners, and procedural Web Audio music & sound effects.
 
 ## Quick Start (Docker Desktop + Node.js)
 
@@ -18,9 +18,9 @@ A bright **Light Mode** Lagoon Teal & Strawberry Pink Hangman game built with **
 ./reset-db.sh  # Confirmation-guarded wipe & re-seed back to the 96 starter 3rd–5th grade Words
 ```
 
-## Customizing Art with Gemini + Pseudocode Companion Docs
+## Winter Zoo Artwork & Pseudocode Companion Docs
 
-- **Drop-In Gemini Art Guide**: See [`docs/GEMINI-ART-GUIDE.md`](./docs/GEMINI-ART-GUIDE.md) for copy-paste Gemini prompts and instructions to drop custom PNGs into `public/assets/zookeeper/` and `public/assets/avatars/` (automatically detected at startup!).
+- **Custom Artwork (`public/art/`)**: See [`docs/GEMINI-ART-GUIDE.md`](./docs/GEMINI-ART-GUIDE.md) for how `ArtProcessor.ts` automatically removes white JPEG backgrounds via corner flood-fill and slices `public/art/Snowman.jpeg` into 6 seamless ground-up parts alongside `Background.jpeg` and the 8 Animal Avatar portraits.
 - **Kid-Friendly Pseudocode Companions**: Read [`docs/pseudocode/`](./docs/pseudocode/) alongside the code to see plain-English explanations of the game and database rules.
 
 ## Deploying Later to Vercel + Supabase

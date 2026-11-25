@@ -123,7 +123,7 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
 
   test("resumes an existing standalone in_progress Round in Single Player and restores active Match from GET /api/matches", async () => {
     await seedWordBank([{ word: "TIGER", category: "Animals" }]);
-    const maya = await upsertPlayer("maya", "fox");
+    const maya = await upsertPlayer("maya", "tiger");
 
     // Start a standalone Round and guess 'T'
     const soloRoundRes = await postRound(
@@ -164,7 +164,7 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
     ]);
 
     const maya = await upsertPlayer("maya", "panda");
-    const sam = await upsertPlayer("sam", "fox");
+    const sam = await upsertPlayer("sam", "otter");
 
     // Give Maya a head-start in career score via a solo Match first so we verify Match Score starts at 0!
     const soloRes = await postMatch(
@@ -283,7 +283,7 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
     ]);
 
     const maya = await upsertPlayer("maya", "panda");
-    const sam = await upsertPlayer("sam", "fox");
+    const sam = await upsertPlayer("sam", "otter");
 
     const createRes = await postMatch(
       new Request("http://localhost:8080/api/matches", {

@@ -2,53 +2,55 @@ import * as Phaser from "phaser";
 import { getAnimalAvatarMeta } from "@/shared/avatars";
 import type { StageStatePayload } from "../EventBus";
 import {
-  addSunlitSkyAndClouds,
+  addWinterZooBackdrop,
   PHASER_UI_FONT,
   prefersReducedMotion,
   renderPhaserAvatar,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
 } from "../character/PhaserAvatarRenderer";
-import { ZookeeperDisplay } from "../character/ZookeeperDisplay";
+import { SnowmanDisplay } from "../character/SnowmanDisplay";
 
 export class LobbyScene extends Phaser.Scene {
-  private zookeeperDisplay: ZookeeperDisplay;
+  private snowmanDisplay: SnowmanDisplay;
   private previewGroup?: Phaser.GameObjects.Container;
   private rosterGroup?: Phaser.GameObjects.Container;
   private headerBadge?: Phaser.GameObjects.Text;
 
   constructor() {
     super("LobbyScene");
-    this.zookeeperDisplay = new ZookeeperDisplay();
+    this.snowmanDisplay = new SnowmanDisplay(400);
   }
 
   create(data?: { stageState?: StageStatePayload }): void {
-    this.cameras.main.setBackgroundColor("#ffffff");
-    addSunlitSkyAndClouds(this, 840, 525);
+    this.cameras.main.setBackgroundColor("#e6f8fa");
+    addWinterZooBackdrop(this, STAGE_WIDTH, STAGE_HEIGHT, 0.14);
 
     const card = this.add.graphics();
-    card.fillStyle(0xffffff, 0.94);
-    card.lineStyle(2.5, 0x67b7c1, 1);
-    card.fillRoundedRect(24, 24, 792, 477, 22);
-    card.strokeRoundedRect(24, 24, 792, 477, 22);
+    card.fillStyle(0xffffff, 0.88);
+    card.lineStyle(3, 0x67b7c1, 1);
+    card.fillRoundedRect(36, 32, 1208, 656, 26);
+    card.strokeRoundedRect(36, 32, 1208, 656, 26);
 
     this.headerBadge = this.add
-      .text(420, 58, "ZOO ENTRANCE LOBBY", {
+      .text(640, 76, "❄️ WINTER ZOO ENTRANCE LOBBY", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "20px",
+        fontSize: "24px",
         fontStyle: "700",
         color: "#008b99",
       })
       .setOrigin(0.5, 0.5);
 
-    // Friendly Zookeeper greeting players at the Zoo Gate on the left!
-    this.zookeeperDisplay.mount(this, 195, 272);
-    this.zookeeperDisplay.setWrongGuesses(6);
-    this.zookeeperDisplay.showSpeechBubble("Welcome to the Sunny Zoo!");
+    // Friendly full Snowman greeting players on the left!
+    this.snowmanDisplay.mount(this, 290, 404);
+    this.snowmanDisplay.setWrongGuesses(6);
+    this.snowmanDisplay.showSpeechBubble("Welcome to the Winter Zoo!");
 
-    this.previewGroup = this.add.container(545, 200);
-    this.rosterGroup = this.add.container(545, 392);
+    this.previewGroup = this.add.container(845, 290);
+    this.rosterGroup = this.add.container(845, 566);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.zookeeperDisplay.destroy();
+      this.snowmanDisplay.destroy();
     });
 
     if (data?.stageState) {
@@ -67,23 +69,23 @@ export class LobbyScene extends Phaser.Scene {
 
     this.headerBadge?.setText(
       mode === "multiplayer"
-        ? "PASS & PLAY MULTIPLAYER LOBBY · 3 ESCALATING ROUNDS"
-        : "SINGLE PLAYER ZOO LOBBY · ESCALATING ROUNDS"
+        ? "❄️ PASS & PLAY MULTIPLAYER LOBBY · 3 ESCALATING WINTER ROUNDS"
+        : "❄️ SINGLE PLAYER WINTER ZOO LOBBY · ESCALATING ROUNDS"
     );
 
     this.previewGroup.removeAll(true);
     const previewCard = this.add.graphics();
-    previewCard.fillStyle(0xfff0f6, 1);
-    previewCard.lineStyle(2.5, 0xff4d8d, 1);
-    previewCard.fillRoundedRect(-195, -96, 390, 196, 20);
-    previewCard.strokeRoundedRect(-195, -96, 390, 196, 20);
+    previewCard.fillStyle(0xfff0f6, 0.96);
+    previewCard.lineStyle(3, 0xff4d8d, 1);
+    previewCard.fillRoundedRect(-290, -155, 580, 310, 24);
+    previewCard.strokeRoundedRect(-290, -155, 580, 310, 24);
 
-    const avatarNode = renderPhaserAvatar(this, 0, -24, avatarId, 46);
+    const avatarNode = renderPhaserAvatar(this, 0, -34, avatarId, 78);
     if (!prefersReducedMotion()) {
       this.tweens.add({
         targets: avatarNode,
-        y: -30,
-        duration: 550,
+        y: -44,
+        duration: 580,
         yoyo: true,
         repeat: -1,
         ease: "Sine.easeInOut",
@@ -91,18 +93,18 @@ export class LobbyScene extends Phaser.Scene {
     }
 
     const nameLabel = this.add
-      .text(0, 44, typedName, {
+      .text(0, 78, typedName, {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "24px",
+        fontSize: "34px",
         fontStyle: "700",
         color: "#003b44",
       })
       .setOrigin(0.5, 0.5);
 
     const subLabel = this.add
-      .text(0, 74, `${meta.label} Avatar Selected`, {
+      .text(0, 118, `${meta.label} Avatar Selected`, {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "14px",
+        fontSize: "18px",
         fontStyle: "700",
         color: "#b81d58",
       })
@@ -115,13 +117,13 @@ export class LobbyScene extends Phaser.Scene {
       const rosterTitle = this.add
         .text(
           0,
-          -54,
+          -74,
           roster.length === 0
-            ? "Sign up 2 to 6 Players on the left to line up at the Zoo Gate!"
+            ? "Sign up 2 to 6 Players on the left to line up at the Winter Zoo Gate!"
             : `Signed-Up Turn Order (${roster.length} of 6 Players):`,
           {
             fontFamily: PHASER_UI_FONT,
-            fontSize: "14px",
+            fontSize: "17px",
             fontStyle: "700",
             color: "#2b636b",
           }
@@ -129,15 +131,15 @@ export class LobbyScene extends Phaser.Scene {
         .setOrigin(0.5, 0.5);
       this.rosterGroup.add(rosterTitle);
 
-      const gap = 64;
+      const gap = 96;
       const startX = -((Math.max(1, roster.length) - 1) * gap) / 2;
       roster.forEach((p, idx) => {
         const rx = startX + idx * gap;
-        const pNode = renderPhaserAvatar(this, rx, 0, p.avatar, 22);
+        const pNode = renderPhaserAvatar(this, rx, 0, p.avatar, 34);
         const pLabel = this.add
-          .text(rx, 34, `#${idx + 1} ${p.name}`, {
+          .text(rx, 48, `#${idx + 1} ${p.name}`, {
             fontFamily: PHASER_UI_FONT,
-            fontSize: "11px",
+            fontSize: "14px",
             fontStyle: "700",
             color: "#003b44",
           })
@@ -148,14 +150,14 @@ export class LobbyScene extends Phaser.Scene {
       const soloTip = this.add
         .text(
           0,
-          -10,
-          "Round 1 starts at 5–6 letters, then ramps up to 7–8 and 9–10 letters!",
+          -14,
+          "Round 1 starts at 5–6 letters, then escalates to 7–8 and 9–10 letters!",
           {
             fontFamily: PHASER_UI_FONT,
-            fontSize: "14px",
+            fontSize: "18px",
             fontStyle: "600",
             color: "#2b636b",
-            wordWrap: { width: 380 },
+            wordWrap: { width: 540 },
             align: "center",
           }
         )

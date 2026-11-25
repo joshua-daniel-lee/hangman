@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS players (
     AND name ~ '^[A-Za-z0-9 ]+$'
   ),
   avatar TEXT NOT NULL DEFAULT 'panda' CHECK (
-    avatar IN ('panda', 'fox', 'penguin', 'lion', 'koala', 'dolphin', 'bunny', 'frog')
+    avatar IN ('panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant')
   ),
   score INTEGER NOT NULL DEFAULT 0 CHECK (score >= 0),
   wins INTEGER NOT NULL DEFAULT 0 CHECK (wins >= 0),
@@ -17,14 +17,34 @@ CREATE TABLE IF NOT EXISTS players (
 ALTER TABLE players
   ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT 'panda';
 
+-- Migrate any legacy avatar constraint & values cleanly to the 8 Winter Zoo Animal Avatars
 DO $$
+DECLARE
+  rec RECORD;
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'players_avatar_check'
-  ) THEN
-    ALTER TABLE players ADD CONSTRAINT players_avatar_check
-      CHECK (avatar IN ('panda', 'fox', 'penguin', 'lion', 'koala', 'dolphin', 'bunny', 'frog'));
-  END IF;
+  FOR rec IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'players'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) LIKE '%avatar%'
+  LOOP
+    EXECUTE format('ALTER TABLE players DROP CONSTRAINT %I', rec.conname);
+  END LOOP;
+
+  UPDATE players
+  SET avatar = 'panda'
+  WHERE avatar NOT IN (
+    'panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant'
+  );
+
+  ALTER TABLE players
+    ADD CONSTRAINT players_avatar_check
+    CHECK (
+      avatar IN (
+        'panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant'
+      )
+    );
 END $$;
 
 CREATE OR REPLACE FUNCTION normalize_player_name_fn()

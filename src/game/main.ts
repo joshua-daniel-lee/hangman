@@ -1,8 +1,13 @@
 import * as Phaser from "phaser";
+import { ANIMAL_AVATARS } from "@/shared/avatars";
 import {
-  detectCustomAssets,
-  type CustomAssetManifest,
-} from "./assets/CustomAssetProbe";
+  AVATAR_CANVAS_SIZE,
+  createTransparentCutoutCanvas,
+  sliceSnowmanIntoSixPartCanvases,
+  SNOWMAN_CANVAS_HEIGHT,
+  SNOWMAN_CANVAS_WIDTH,
+} from "./assets/ArtProcessor";
+import { STAGE_HEIGHT, STAGE_WIDTH } from "./character/PhaserAvatarRenderer";
 import {
   EventBus,
   type PhaserSceneMode,
@@ -27,31 +32,54 @@ interface StageUpdatableScene extends Phaser.Scene {
 }
 
 class BootScene extends Phaser.Scene {
-  private manifest: CustomAssetManifest;
-
-  constructor(manifest: CustomAssetManifest) {
+  constructor() {
     super("BootScene");
-    this.manifest = manifest;
   }
 
   preload(): void {
-    if (this.manifest.zookeeperMode === "layers") {
-      for (let i = 1; i <= 6; i++) {
-        this.load.image(
-          `zookeeper-part-${i}`,
-          `/assets/zookeeper/part-${i}.png`
-        );
-      }
-    } else if (this.manifest.zookeeperMode === "single-sheet") {
-      this.load.image("zookeeper-full", "/assets/zookeeper/zookeeper.png");
-    }
-
-    for (const avatarId of this.manifest.availableAvatars) {
-      this.load.image(`avatar-${avatarId}`, `/assets/avatars/${avatarId}.png`);
+    this.load.image("winter-bg", "/art/Background.jpeg");
+    this.load.image("snowman-raw", "/art/Snowman.jpeg");
+    for (const animal of ANIMAL_AVATARS) {
+      this.load.image(`avatar-raw-${animal.id}`, animal.artPath);
     }
   }
 
   create(): void {
+    // 1. Convert Snowman.jpeg into 6 transparent ground-up anatomical parts
+    if (this.textures.exists("snowman-raw")) {
+      const rawImg = this.textures
+        .get("snowman-raw")
+        .getSourceImage() as CanvasImageSource;
+      const cutout = createTransparentCutoutCanvas(
+        rawImg,
+        SNOWMAN_CANVAS_WIDTH,
+        SNOWMAN_CANVAS_HEIGHT
+      );
+      const partCanvases = sliceSnowmanIntoSixPartCanvases(cutout);
+      partCanvases.forEach((partCanvas, idx) => {
+        const key = `snowman-part-${idx + 1}`;
+        if (this.textures.exists(key)) this.textures.remove(key);
+        this.textures.addCanvas(key, partCanvas);
+      });
+    }
+
+    // 2. Convert each Animal.jpeg into a crisp transparent cutout portrait
+    for (const animal of ANIMAL_AVATARS) {
+      const rawKey = `avatar-raw-${animal.id}`;
+      if (!this.textures.exists(rawKey)) continue;
+      const rawImg = this.textures
+        .get(rawKey)
+        .getSourceImage() as CanvasImageSource;
+      const cutout = createTransparentCutoutCanvas(
+        rawImg,
+        AVATAR_CANVAS_SIZE,
+        AVATAR_CANVAS_SIZE
+      );
+      const destKey = `avatar-${animal.id}`;
+      if (this.textures.exists(destKey)) this.textures.remove(destKey);
+      this.textures.addCanvas(destKey, cutout);
+    }
+
     EventBus.emit("current-scene-ready", this);
   }
 }
@@ -59,20 +87,18 @@ class BootScene extends Phaser.Scene {
 export async function startHangmanPhaserGame(
   parent: HTMLElement
 ): Promise<Phaser.Game> {
-  const manifest = await detectCustomAssets();
-
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
-    width: 840,
-    height: 525,
+    width: STAGE_WIDTH,
+    height: STAGE_HEIGHT,
     parent,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#e6f8fa",
     scale: {
       mode: Phaser.Scale.FIT,
-      autoCenter: Phaser.Scale.CENTER_HORIZONTALLY,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
     },
     scene: [
-      new BootScene(manifest),
+      new BootScene(),
       new StartScene(),
       new LobbyScene(),
       new TurnHandoffScene(),
@@ -83,8 +109,10 @@ export async function startHangmanPhaserGame(
 
   const game = new Phaser.Game(config);
   let activeKey: string | null = null;
+  let booted = false;
+  let pendingState: StageStatePayload | null = null;
 
-  const offStage = EventBus.on("stage-state-updated", (payload) => {
+  const applyOrSwitch = (payload: StageStatePayload) => {
     const targetKey = SCENE_KEY_BY_MODE[payload.sceneMode];
     if (activeKey !== targetKey) {
       for (const s of game.scene.getScenes(true)) {
@@ -97,11 +125,27 @@ export async function startHangmanPhaserGame(
       return;
     }
 
-    const running = game.scene.getScene(targetKey) as StageUpdatableScene | null;
+    const running = game.scene.getScene(
+      targetKey
+    ) as StageUpdatableScene | null;
     running?.applyStageState?.(payload);
+  };
+
+  const offReady = EventBus.on("current-scene-ready", () => {
+    booted = true;
+    if (pendingState) {
+      applyOrSwitch(pendingState);
+    }
+  });
+
+  const offStage = EventBus.on("stage-state-updated", (payload) => {
+    pendingState = payload;
+    if (!booted) return;
+    applyOrSwitch(payload);
   });
 
   game.events.once(Phaser.Core.Events.DESTROY, () => {
+    offReady();
     offStage();
   });
 

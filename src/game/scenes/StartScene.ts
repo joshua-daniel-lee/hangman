@@ -2,11 +2,13 @@ import * as Phaser from "phaser";
 import { ANIMAL_AVATARS } from "@/shared/avatars";
 import { EventBus, type StageStatePayload } from "../EventBus";
 import {
-  addSunlitSkyAndClouds,
+  addWinterZooBackdrop,
   buildPhaserPillButton,
   PHASER_UI_FONT,
   prefersReducedMotion,
   renderPhaserAvatar,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
 } from "../character/PhaserAvatarRenderer";
 
 export class StartScene extends Phaser.Scene {
@@ -17,46 +19,46 @@ export class StartScene extends Phaser.Scene {
   }
 
   create(data?: { stageState?: StageStatePayload }): void {
-    this.cameras.main.setBackgroundColor("#ffffff");
-    addSunlitSkyAndClouds(this, 840, 525);
+    this.cameras.main.setBackgroundColor("#e6f8fa");
+    addWinterZooBackdrop(this, STAGE_WIDTH, STAGE_HEIGHT, 0.08);
 
-    // Sunlit Hero Stage Card
+    // Frosted Sunlit Winter Zoo Hero Card
     const card = this.add.graphics();
-    card.fillStyle(0xffffff, 0.94);
-    card.lineStyle(3, 0x67b7c1, 1);
-    card.fillRoundedRect(46, 54, 748, 424, 24);
-    card.strokeRoundedRect(46, 54, 748, 424, 24);
+    card.fillStyle(0xffffff, 0.9);
+    card.lineStyle(3.5, 0x67b7c1, 1);
+    card.fillRoundedRect(100, 56, 1080, 608, 28);
+    card.strokeRoundedRect(100, 56, 1080, 608, 28);
 
     // Eyebrow pill
     const eyebrowBg = this.add.graphics();
     eyebrowBg.fillStyle(0xd9f7fa, 1);
-    eyebrowBg.lineStyle(1.5, 0x008b99, 1);
-    eyebrowBg.fillRoundedRect(236, 76, 368, 28, 14);
-    eyebrowBg.strokeRoundedRect(236, 76, 368, 28, 14);
+    eyebrowBg.lineStyle(2, 0x008b99, 1);
+    eyebrowBg.fillRoundedRect(375, 86, 530, 38, 19);
+    eyebrowBg.strokeRoundedRect(375, 86, 530, 38, 19);
 
     this.add
-      .text(420, 90, "SUNNY ZOO WORD ADVENTURE · 3RD–5TH GRADE", {
+      .text(640, 105, "❄️ WINTER ZOO WORD ADVENTURE · 3RD–5TH GRADE", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "12px",
+        fontSize: "15px",
         fontStyle: "700",
         color: "#006b76",
       })
       .setOrigin(0.5, 0.5);
 
-    // Bouncy Lagoon Teal & Strawberry Pink Game Logo
-    const logoContainer = this.add.container(420, 148);
+    // Bouncy Lagoon Teal & Strawberry Pink Snowman Game Logo
+    const logoContainer = this.add.container(640, 178);
     const titleLeft = this.add
-      .text(-108, 0, "Zookeeper", {
+      .text(-156, 0, "Snowman", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "46px",
+        fontSize: "62px",
         fontStyle: "700",
         color: "#003b44",
       })
       .setOrigin(0.5, 0.5);
     const titleRight = this.add
-      .text(122, 0, "Hangman!", {
+      .text(158, 0, "Hangman!", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "46px",
+        fontSize: "62px",
         fontStyle: "700",
         color: "#ff4d8d",
       })
@@ -73,7 +75,7 @@ export class StartScene extends Phaser.Scene {
       });
       this.tweens.add({
         targets: logoContainer,
-        y: 144,
+        y: 172,
         duration: 1800,
         yoyo: true,
         repeat: -1,
@@ -83,30 +85,30 @@ export class StartScene extends Phaser.Scene {
 
     this.add
       .text(
-        420,
-        204,
-        "Pick your favorite Animal Avatar and solve 3rd–5th grade Words before all 6 parts\nof the friendly Zookeeper arrive! Play solo or take turns with friends.",
+        640,
+        252,
+        "Pick your favorite Winter Zoo Animal Avatar and solve the secret Word before all 6\nparts of our friendly Snowman stack up! Play solo or take turns with friends.",
         {
           fontFamily: PHASER_UI_FONT,
-          fontSize: "15px",
+          fontSize: "19px",
           fontStyle: "500",
           color: "#2b636b",
           align: "center",
-          lineSpacing: 4,
+          lineSpacing: 6,
         }
       )
       .setOrigin(0.5, 0.5);
 
-    // 8 Animal Avatar Parade Preview!
-    const spacing = 74;
-    const startX = 420 - ((ANIMAL_AVATARS.length - 1) * spacing) / 2;
+    // 8 Custom Winter Zoo Animal Avatars Parade!
+    const spacing = 122;
+    const startX = 640 - ((ANIMAL_AVATARS.length - 1) * spacing) / 2;
     ANIMAL_AVATARS.forEach((animal, idx) => {
       const x = startX + idx * spacing;
-      const node = renderPhaserAvatar(this, x, 286, animal.id, 27);
+      const node = renderPhaserAvatar(this, x, 368, animal.id, 46);
       this.add
-        .text(x, 324, animal.label, {
+        .text(x, 428, animal.label, {
           fontFamily: PHASER_UI_FONT,
-          fontSize: "11px",
+          fontSize: "15px",
           fontStyle: "700",
           color: "#003b44",
         })
@@ -115,9 +117,9 @@ export class StartScene extends Phaser.Scene {
       if (!prefersReducedMotion()) {
         this.tweens.add({
           targets: node,
-          y: 280,
-          duration: 750,
-          delay: idx * 90,
+          y: 360,
+          duration: 780,
+          delay: idx * 95,
           yoyo: true,
           repeat: -1,
           ease: "Sine.easeInOut",
@@ -125,52 +127,54 @@ export class StartScene extends Phaser.Scene {
       }
     });
 
-    // Primary Mode Pill Buttons
+    // Primary Mode Pill Buttons (MacBook Air tactile sizing)
     buildPhaserPillButton(this, {
-      x: 245,
-      y: 382,
-      width: 224,
-      height: 50,
+      x: 332,
+      y: 514,
+      width: 288,
+      height: 60,
       label: "🐾 Single Player",
       variant: "teal",
-      fontSize: "17px",
+      fontSize: "21px",
       onClick: () => EventBus.emit("start-single-requested", {}),
     });
 
     buildPhaserPillButton(this, {
-      x: 504,
-      y: 382,
-      width: 262,
-      height: 50,
+      x: 668,
+      y: 514,
+      width: 344,
+      height: 60,
       label: "🎉 Multiplayer (2–6)",
       variant: "pink",
-      fontSize: "17px",
+      fontSize: "21px",
       onClick: () => EventBus.emit("start-multi-requested", {}),
     });
 
     buildPhaserPillButton(this, {
-      x: 706,
-      y: 382,
-      width: 112,
-      height: 50,
-      label: "+ Word",
+      x: 974,
+      y: 514,
+      width: 222,
+      height: 60,
+      label: "+ Add Word",
       variant: "outline",
-      fontSize: "15px",
+      fontSize: "20px",
       onClick: () => EventBus.emit("open-add-word-requested", {}),
     });
 
     const resumeBtn = buildPhaserPillButton(this, {
-      x: 420,
-      y: 440,
-      width: 270,
-      height: 40,
+      x: 640,
+      y: 600,
+      width: 340,
+      height: 48,
       label: "▶ Resume Active Match",
       variant: "outline",
-      fontSize: "14px",
+      fontSize: "17px",
       onClick: () => EventBus.emit("resume-match-requested", {}),
     });
     this.resumeBtnContainer = resumeBtn.container;
-    this.resumeBtnContainer.setVisible(Boolean(data?.stageState?.hasResumableMatch));
+    this.resumeBtnContainer.setVisible(
+      Boolean(data?.stageState?.hasResumableMatch)
+    );
   }
 
   applyStageState(payload: StageStatePayload): void {

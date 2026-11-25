@@ -1,5 +1,5 @@
 :root {
-  /* Bright Light Mode — Lagoon Teal & Strawberry Pink (DESIGN.md) */
+  /* Bright Light Mode — Winter Zoo Lagoon Teal & Strawberry Pink (DESIGN.md) */
   --brand-pink: #ff4d8d;
   --primary-pressed: #d82b6c;
   --brand-pink-dark: #b81d58;
@@ -33,14 +33,23 @@
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
   /* Shapes */
-  --rounded-md: 10px;
-  --rounded-lg: 16px;
+  --rounded-md: 12px;
+  --rounded-lg: 18px;
   --rounded-xl: 24px;
   --rounded-full: 9999px;
 
+  /* Touch & Pointer Targets */
+  --target-size: 28px;
+
   /* Light-Mode Elevation */
-  --shadow-stage: rgba(0, 89, 102, 0.1) 0px 10px 28px -4px;
-  --shadow-modal: rgba(0, 89, 102, 0.18) 0px 16px 48px -8px;
+  --shadow-stage: rgba(0, 89, 102, 0.14) 0px 12px 32px -6px;
+  --shadow-modal: rgba(0, 89, 102, 0.2) 0px 18px 48px -8px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
 }
 
 *,
@@ -49,22 +58,48 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-padding-top: 68px;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
-  min-block-size: 100vh;
+  min-block-size: 100dvh;
   background: radial-gradient(
     circle at 50% 0%,
     #ffffff 0%,
-    var(--surface-aqua) 55%,
-    #e6f8fa 100%
+    #eaf9fb 52%,
+    #d6f3f8 100%
   );
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.5;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+img {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+:where(button, select, textarea, input:not([type="checkbox"], [type="radio"]), [role="button"], nav a) {
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -81,7 +116,7 @@ body {
 
 .skip-link:focus-visible {
   position: fixed;
-  inset-block-start: 12px;
+  inset-block-start: 10px;
   inset-inline-start: 12px;
   z-index: 1000;
   background: var(--brand-pink);
@@ -97,7 +132,7 @@ body {
   outline-offset: 3px;
 }
 
-/* Sticky Light-Mode Top Bar */
+/* Compact MacBook Air Sticky Top Bar (56px) */
 .top-nav-header {
   position: sticky;
   inset-block-start: 0;
@@ -105,13 +140,12 @@ body {
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
   border-block-end: 2px solid var(--hairline);
-  min-block-size: 66px;
+  min-block-size: 56px;
 }
 
 .container-inner {
-  max-inline-size: 1080px;
+  max-inline-size: min(1440px, calc(100% - 28px));
   margin-inline: auto;
-  padding-inline: 28px;
 }
 
 .top-nav-bar {
@@ -119,9 +153,9 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-block-size: 66px;
-  padding-block: 8px;
+  gap: 10px;
+  min-block-size: 56px;
+  padding-block: 6px;
 }
 
 .brand-lockup {
@@ -129,29 +163,10 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--ink);
-}
-
-.brand-badge-duo {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.dot-teal {
-  inline-size: 12px;
-  block-size: 12px;
-  border-radius: var(--rounded-full);
-  background: var(--brand-teal);
-}
-
-.dot-pink {
-  inline-size: 12px;
-  block-size: 12px;
-  border-radius: var(--rounded-full);
-  background: var(--brand-pink);
+  min-inline-size: 0;
 }
 
 .nav-actions {
@@ -161,17 +176,17 @@ body {
   gap: 8px;
 }
 
-/* Tactile Arcade Pill Buttons (DESIGN.md: default, pressed, active, disabled — no hover dependency) */
+/* Tactile Arcade Pill Buttons */
 .btn-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-block-size: 44px;
-  padding: 10px 22px;
+  min-block-size: 40px;
+  padding: 8px 18px;
   border-radius: var(--rounded-full);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.25;
   text-decoration: none;
@@ -182,8 +197,8 @@ body {
 
 .btn-lg {
   min-block-size: 54px;
-  padding: 14px 30px;
-  font-size: 17px;
+  padding: 13px 28px;
+  font-size: 18px;
 }
 
 .btn-pink {
@@ -246,9 +261,9 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 14px;
+  padding: 4px 14px;
   border-radius: var(--rounded-full);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -265,17 +280,52 @@ body {
   border: 1.5px solid var(--brand-pink);
 }
 
-/* Sunlit Game Arena */
+/* MacBook Air Full-Height Winter Zoo Arena */
 .game-arena {
-  padding-block: 28px 56px;
+  padding-block: 12px 16px;
+}
+
+.arena-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.arena-shell.lobby-split {
+  display: grid;
+  grid-template-columns: minmax(430px, 0.92fr) minmax(0, 1.18fr);
+  gap: 20px;
+  align-items: center;
+}
+
+/* Widescreen 16:9 Phaser Viewport — Fits MacBook Air (1440x900 / 1470x956) cleanly above the fold */
+.phaser-viewport-card {
+  inline-size: min(100%, calc((100dvh - 82px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  margin-inline: auto;
+  border-radius: var(--rounded-xl);
+  border: 3px solid var(--hairline-strong);
+  box-shadow: var(--shadow-stage);
+  overflow: hidden;
+  background: #e6f8fa;
+}
+
+.arena-shell.lobby-split .phaser-viewport-card {
+  inline-size: 100%;
+}
+
+@media (max-width: 1040px) {
+  .arena-shell.lobby-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .stage-card {
   background: var(--canvas);
-  border: 2px solid var(--hairline);
+  border: 2.5px solid var(--hairline-strong);
   border-radius: var(--rounded-xl);
   box-shadow: var(--shadow-stage);
-  padding: 28px;
+  padding: 24px 26px;
 
   @media (prefers-reduced-motion: no-preference) {
     animation: card-pop-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
@@ -300,98 +350,43 @@ body {
   padding: 20px 24px;
 }
 
-/* Start Screen Hero */
-.start-hero {
-  text-align: center;
-  background: linear-gradient(
-    135deg,
-    var(--brand-teal-soft) 0%,
-    #ffffff 50%,
-    var(--brand-pink-soft) 100%
-  );
-  border: 2.5px solid var(--hairline-strong);
-  border-radius: var(--rounded-xl);
-  box-shadow: var(--shadow-stage);
-  padding: 40px 28px;
-  margin-block-end: 28px;
-}
-
-.start-eyebrow {
-  display: inline-block;
-  background: var(--canvas);
-  color: var(--brand-teal);
-  border: 1.5px solid var(--hairline-strong);
-  border-radius: var(--rounded-full);
-  padding: 4px 16px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  margin-block-end: 14px;
-}
-
-.start-title {
-  font-size: clamp(34px, 5vw, 52px);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -1px;
-  margin: 0 0 12px;
-  color: var(--ink);
-}
-
-.start-title-accent {
-  color: var(--brand-pink);
-}
-
-.start-subtitle {
-  font-size: 17px;
-  color: var(--slate);
-  max-inline-size: 56ch;
-  margin: 0 auto 24px;
-}
-
-.avatar-parade {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-  margin-block-end: 28px;
-}
-
 .mode-cta-row {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 14px;
+  gap: 12px;
 }
 
-/* Persistent Phaser Arena & Lobby Split Layout */
-.arena-shell {
+/* Keyboard / Screen-Reader Companion Controls (visible when Tab-focused) */
+.sr-focus-bar:where(:not(:focus-within)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.sr-focus-bar:focus-within {
   display: flex;
-  flex-direction: column;
-  gap: 24px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: var(--rounded-full);
+  border: 2px solid var(--brand-pink);
+  margin-inline: auto;
 }
 
-.arena-shell.lobby-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-  gap: 24px;
-  align-items: start;
-}
-
-@media (max-width: 940px) {
-  .arena-shell.lobby-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .container-inner {
-    padding-inline: 16px;
-  }
-}
-
+/* Avatar Radio Grid (Enlarged for MacBook Air) */
 .avatar-picker-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
   margin-block-top: 8px;
 }
 
@@ -405,14 +400,14 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 10px 8px;
   border-radius: var(--rounded-full);
   border: 2px solid var(--hairline);
   background: var(--surface-aqua);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -420,38 +415,38 @@ body {
 .avatar-option-btn[aria-checked="true"] {
   background: var(--brand-pink-soft);
   border-color: var(--brand-pink);
-  box-shadow: 0 0 0 2px rgba(255, 77, 141, 0.2);
+  box-shadow: 0 0 0 2px rgba(255, 77, 141, 0.24);
 }
 
 /* Forms */
 .form-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-block-end: 18px;
+  gap: 5px;
+  margin-block-end: 16px;
 }
 
 .form-field label {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--ink);
 }
 
 .field-hint {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--slate);
 }
 
 .text-input {
   font: inherit;
-  font-size: max(1rem, 16px);
+  font-size: 18px;
   color: var(--ink);
   background: var(--canvas);
   border: 2px solid var(--hairline-strong);
   border-radius: var(--rounded-md);
-  padding: 8px 14px;
-  block-size: 46px;
-  min-block-size: 46px;
+  padding: 10px 16px;
+  block-size: 50px;
+  min-block-size: 50px;
 }
 
 .text-input:focus {
@@ -465,7 +460,7 @@ body {
   border: 1.5px solid var(--brand-pink);
   border-radius: var(--rounded-md);
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   margin-block-start: 4px;
 }
@@ -488,7 +483,7 @@ body {
   flex-wrap: wrap;
   gap: 8px;
   padding: 0;
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   list-style: none;
 }
 
@@ -496,8 +491,8 @@ body {
 .table-wrapper {
   overflow: auto;
   max-inline-size: 100%;
-  max-block-size: min(460px, 75vh);
-  container-type: inline-size;
+  max-block-size: min(460px, 75dvh);
+  container: scoreboard / inline-size;
   border-radius: var(--rounded-lg);
   border: 2px solid var(--hairline);
 }
@@ -508,7 +503,7 @@ body {
   border-spacing: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
   --label-2: "Score";
   --label-3: "Wins";
   --label-4: "Rounds Played";
@@ -517,7 +512,7 @@ body {
 .scoreboard-table caption {
   text-align: start;
   padding: 14px 18px;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--ink);
   background: var(--surface-aqua);
@@ -560,7 +555,7 @@ body {
   border-inline-end: 2px solid var(--brand-pink);
 }
 
-@container (width < 520px) {
+@container scoreboard (inline-size < 520px) {
   .scoreboard-table,
   .scoreboard-table thead,
   .scoreboard-table tbody,
@@ -622,7 +617,7 @@ dialog:modal {
   border-radius: var(--rounded-xl);
   box-shadow: var(--shadow-modal);
   padding: 0;
-  max-inline-size: min(500px, calc(100vw - 32px));
+  max-inline-size: min(520px, calc(100dvw - 32px));
   inline-size: 100%;
   background: var(--canvas);
   color: var(--ink);
@@ -641,14 +636,4 @@ dialog::backdrop {
 
 .dialog-inner {
   padding: 28px;
-}
-
-/* Light-Mode Footer */
-.site-footer {
-  border-block-start: 2px solid var(--hairline);
-  background: var(--canvas);
-  color: var(--slate);
-  padding-block: 22px;
-  font-size: 14px;
-  text-align: center;
 }

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Zookeeper Hangman! | Sunny Zoo Word Game",
+  title: "Snowman Hangman! | Winter Zoo Word Game",
   description:
-    "Bright Light-Mode Phaser 3 Hangman adventure with Animal Avatars, Zookeeper Auto-Hints, Music, and Pass-and-Play Multiplayer.",
+    "Bright Light-Mode Phaser 3 Winter Zoo Hangman adventure with 8 Animal Avatars, a 6-part Snowman, Auto-Hints, Music, and Pass-and-Play Multiplayer.",
 };
 
 export default function RootLayout({

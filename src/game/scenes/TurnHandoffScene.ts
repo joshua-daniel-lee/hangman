@@ -3,11 +3,13 @@ import { getAnimalAvatarMeta } from "@/shared/avatars";
 import { getDifficultyTierMeta } from "@/shared/tiers";
 import { EventBus, type StageStatePayload } from "../EventBus";
 import {
-  addSunlitSkyAndClouds,
+  addWinterZooBackdrop,
   buildPhaserPillButton,
   PHASER_UI_FONT,
   prefersReducedMotion,
   renderPhaserAvatar,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
 } from "../character/PhaserAvatarRenderer";
 
 export class TurnHandoffScene extends Phaser.Scene {
@@ -19,25 +21,25 @@ export class TurnHandoffScene extends Phaser.Scene {
   }
 
   create(data?: { stageState?: StageStatePayload }): void {
-    this.cameras.main.setBackgroundColor("#ffffff");
-    addSunlitSkyAndClouds(this, 840, 525);
+    this.cameras.main.setBackgroundColor("#e6f8fa");
+    addWinterZooBackdrop(this, STAGE_WIDTH, STAGE_HEIGHT, 0.14);
 
     const card = this.add.graphics();
-    card.fillStyle(0xffffff, 0.96);
-    card.lineStyle(3, 0xff4d8d, 1);
-    card.fillRoundedRect(70, 44, 700, 436, 24);
-    card.strokeRoundedRect(70, 44, 700, 436, 24);
+    card.fillStyle(0xffffff, 0.93);
+    card.lineStyle(3.5, 0xff4d8d, 1);
+    card.fillRoundedRect(140, 56, 1000, 608, 28);
+    card.strokeRoundedRect(140, 56, 1000, 608, 28);
 
-    this.contentGroup = this.add.container(420, 220);
+    this.contentGroup = this.add.container(640, 304);
 
     buildPhaserPillButton(this, {
-      x: 420,
-      y: 422,
-      width: 318,
-      height: 52,
+      x: 640,
+      y: 586,
+      width: 390,
+      height: 62,
       label: "Ready! Start Turn →",
       variant: "pink",
-      fontSize: "18px",
+      fontSize: "22px",
       onClick: () => EventBus.emit("turn-handoff-ready", {}),
     });
 
@@ -71,33 +73,32 @@ export class TurnHandoffScene extends Phaser.Scene {
     const animalMeta = getAnimalAvatarMeta(player.avatar);
     const tierMeta = getDifficultyTierMeta(match.difficultyTier);
 
-    // Rotation & Difficulty Tier Badge
     const badgeBg = this.add.graphics();
     badgeBg.fillStyle(0xd9f7fa, 1);
-    badgeBg.lineStyle(2, 0x008b99, 1);
-    badgeBg.fillRoundedRect(-245, -148, 490, 34, 17);
-    badgeBg.strokeRoundedRect(-245, -148, 490, 34, 17);
+    badgeBg.lineStyle(2.5, 0x008b99, 1);
+    badgeBg.fillRoundedRect(-330, -206, 660, 44, 22);
+    badgeBg.strokeRoundedRect(-330, -206, 660, 44, 22);
 
     const badgeLabel = this.add
       .text(
         0,
-        -131,
-        `Rotation ${match.currentRotation} of ${match.totalRotations} · ${tierMeta.handoffLabel}`,
+        -184,
+        `❄️ Rotation ${match.currentRotation} of ${match.totalRotations} · ${tierMeta.handoffLabel}`,
         {
           fontFamily: PHASER_UI_FONT,
-          fontSize: "14px",
+          fontSize: "18px",
           fontStyle: "700",
           color: "#006b76",
         }
       )
       .setOrigin(0.5, 0.5);
 
-    const avatarNode = renderPhaserAvatar(this, 0, -48, player.avatar, 52);
+    const avatarNode = renderPhaserAvatar(this, 0, -62, player.avatar, 82);
     if (!prefersReducedMotion()) {
       this.tweens.add({
         targets: avatarNode,
-        y: -58,
-        duration: 420,
+        y: -74,
+        duration: 440,
         yoyo: true,
         repeat: -1,
         ease: "Sine.easeInOut",
@@ -105,9 +106,9 @@ export class TurnHandoffScene extends Phaser.Scene {
     }
 
     const title = this.add
-      .text(0, 36, `Up Next: ${player.name}!`, {
+      .text(0, 58, `Up Next: ${player.name}!`, {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "36px",
+        fontSize: "48px",
         fontStyle: "700",
         color: "#003b44",
       })
@@ -116,28 +117,27 @@ export class TurnHandoffScene extends Phaser.Scene {
     const sub = this.add
       .text(
         0,
-        78,
-        `Pass the controls to ${player.name} (${animalMeta.label})! 3 misses in a row = Free Auto-Hint!`,
+        114,
+        `Pass the controls to ${player.name} (${animalMeta.label})! 3 misses in a row = Free Snowman Auto-Hint!`,
         {
           fontFamily: PHASER_UI_FONT,
-          fontSize: "15px",
+          fontSize: "19px",
           fontStyle: "600",
           color: "#2b636b",
         }
       )
       .setOrigin(0.5, 0.5);
 
-    // Participant Match Score summary row
     const standingsText = match.participants
       .map((p) => `${p.name}: ${p.matchScore} pts`)
       .join("   ·   ");
     const standings = this.add
-      .text(0, 124, standingsText, {
+      .text(0, 172, standingsText, {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "14px",
+        fontSize: "18px",
         fontStyle: "700",
         color: "#b81d58",
-        wordWrap: { width: 620 },
+        wordWrap: { width: 880 },
         align: "center",
       })
       .setOrigin(0.5, 0.5);

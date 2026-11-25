@@ -260,7 +260,7 @@ export function MatchLobbyView({
                     setAvatarTouched(true);
                   }}
                 >
-                  <AnimalAvatarIllustration avatar={animal.id} size={40} />
+                  <AnimalAvatarIllustration avatar={animal.id} size={58} />
                   <span>{animal.label}</span>
                 </button>
               );

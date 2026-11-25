@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddWordDialog } from "@/components/AddWordDialog";
-import { AnimalAvatarIllustration } from "@/components/AnimalAvatarIllustration";
 import {
   MatchLobbyView,
   type LobbyPreviewState,
@@ -48,7 +47,6 @@ export default function HomePage() {
     }
   }, []);
 
-  // Automatically restore any in_progress Match directly from PostgreSQL on page load!
   useEffect(() => {
     void refreshScoreboard().catch(() => undefined);
 
@@ -178,7 +176,7 @@ export default function HomePage() {
         } else if (data.autoHintLetter) {
           gameAudio.playAutoHint();
           setAnnouncement(
-            `Zookeeper Auto-Hint revealed letter ${data.autoHintLetter}!`
+            `Snowman Auto-Hint revealed letter ${data.autoHintLetter}!`
           );
         } else {
           const latest =
@@ -267,7 +265,6 @@ export default function HomePage() {
     void refreshScoreboard();
   }, [refreshScoreboard]);
 
-  // Wire Phaser EventBus actions from all 5 Phaser scenes
   useEffect(() => {
     const unsubs = [
       EventBus.on("start-single-requested", () => setScreen("lobby-single")),
@@ -401,6 +398,7 @@ export default function HomePage() {
       <TopNav
         activeMatch={activeMatch}
         isOnStartScreen={screen === "start"}
+        onOpenAddWord={() => setAddWordOpen(true)}
         onGoHome={handleGoHome}
       />
 
@@ -411,7 +409,7 @@ export default function HomePage() {
               sceneMode === "lobby" ? "arena-shell lobby-split" : "arena-shell"
             }
           >
-            {/* Child 0: Accessible native Lobby form when in Lobby mode */}
+            {/* Child 0: Accessible Lobby Form when in Lobby mode */}
             {sceneMode === "lobby" ? (
               <MatchLobbyView
                 key={screen}
@@ -429,200 +427,108 @@ export default function HomePage() {
               />
             ) : null}
 
-            {/* Child 1: Continuously mounted Phaser 3 Game Stage across ALL 5 scenes */}
-            <section
-              className="stage-card"
-              aria-label="Zookeeper Hangman Game Stage"
-            >
-              {sceneMode === "round" && activeMatch ? (
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "10px",
-                    marginBlockEnd: "12px",
-                    paddingBlockEnd: "12px",
-                    borderBlockEnd: "2px solid var(--hairline)",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "8px",
-                      alignItems: "center",
-                    }}
-                  >
-                    {activeMatch.mode === "multiplayer" ? (
-                      activeMatch.participants.map((p) => (
-                        <span
-                          key={p.playerId}
-                          className={`badge-pill ${
-                            p.playerId === activeMatch.currentPlayer.playerId
-                              ? "badge-pink"
-                              : "badge-teal"
-                          }`}
-                        >
-                          <AnimalAvatarIllustration
-                            avatar={p.avatar}
-                            size={20}
-                          />
-                          {p.name}: {p.matchScore} pts
-                        </span>
-                      ))
-                    ) : (
-                      <>
-                        <span className="badge-pill badge-teal">
-                          Round #{activeMatch.currentRotation}
-                        </span>
-                        <span className="badge-pill badge-pink">
-                          Career Score: {activeMatch.currentPlayer.careerScore}{" "}
-                          pts
-                        </span>
-                      </>
-                    )}
-                  </div>
+            {/* Child 1: Continuously mounted 16:9 Widescreen Phaser Stage */}
+            <PhaserGame ref={phaserRef} stageState={stageState} />
 
-                  {/* Keyboard-focusable companion controls synchronized with RoundScene */}
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                    {activeMatch.activeRound?.status === "in_progress" ? (
-                      <button
-                        type="button"
-                        className="btn-pill btn-outline"
-                        disabled={isBusy}
-                        onClick={() => {
-                          gameAudio.playButtonPop();
-                          void handleRevealWord();
-                        }}
-                      >
-                        Give Up / Reveal Word
-                      </button>
-                    ) : null}
-                    {activeMatch.activeRound &&
-                    activeMatch.activeRound.status !== "in_progress" ? (
-                      <button
-                        type="button"
-                        className="btn-pill btn-pink"
-                        disabled={isBusy}
-                        onClick={() => {
-                          gameAudio.playButtonPop();
-                          void handleAdvanceNext();
-                        }}
-                      >
-                        {nextActionLabel}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              <PhaserGame ref={phaserRef} stageState={stageState} />
-
-              {/* Accessible keyboard/AT action bar synced with Start, Handoff, & Winner Phaser scenes */}
+            {/* Focus-revealed keyboard / VoiceOver companion controls for canvas scenes */}
+            <div className="sr-focus-bar" aria-label="Stage Keyboard Controls">
               {sceneMode === "start" ? (
-                <div
-                  className="mode-cta-row"
-                  style={{ marginBlockStart: "14px" }}
-                >
+                <>
                   <button
                     type="button"
                     className="btn-pill btn-teal"
-                    onClick={() => {
-                      gameAudio.playButtonPop();
-                      setScreen("lobby-single");
-                    }}
+                    onClick={() => setScreen("lobby-single")}
                   >
-                    🐾 Single Player
+                    Single Player
                   </button>
                   <button
                     type="button"
                     className="btn-pill btn-pink"
-                    onClick={() => {
-                      gameAudio.playButtonPop();
-                      setScreen("lobby-multi");
-                    }}
+                    onClick={() => setScreen("lobby-multi")}
                   >
-                    🎉 Multiplayer (Pass &amp; Play)
+                    Multiplayer (Pass &amp; Play)
                   </button>
                   <button
                     type="button"
                     className="btn-pill btn-outline"
-                    onClick={() => {
-                      gameAudio.playButtonPop();
-                      setAddWordOpen(true);
-                    }}
+                    onClick={() => setAddWordOpen(true)}
                   >
-                    + Add Word
+                    Add Word
                   </button>
                   {hasResumableMatch ? (
                     <button
                       type="button"
                       className="btn-pill btn-outline"
-                      onClick={() => {
-                        gameAudio.playButtonPop();
-                        setScreen("match");
-                      }}
+                      onClick={() => setScreen("match")}
                     >
-                      ▶ Resume Active Match
+                      Resume Active Match
                     </button>
                   ) : null}
-                </div>
+                </>
               ) : null}
 
               {sceneMode === "handoff" ? (
-                <div
-                  className="mode-cta-row"
-                  style={{ marginBlockStart: "14px" }}
+                <button
+                  type="button"
+                  className="btn-pill btn-pink"
+                  onClick={() => setShowTurnHandoff(false)}
                 >
-                  <button
-                    type="button"
-                    className="btn-pill btn-pink"
-                    onClick={() => {
-                      gameAudio.playButtonPop();
-                      setShowTurnHandoff(false);
-                    }}
-                  >
-                    Ready! Start Turn →
-                  </button>
-                </div>
+                  Ready! Start Turn
+                </button>
+              ) : null}
+
+              {sceneMode === "round" && activeMatch ? (
+                <>
+                  {activeMatch.activeRound?.status === "in_progress" ? (
+                    <button
+                      type="button"
+                      className="btn-pill btn-outline"
+                      disabled={isBusy}
+                      onClick={() => void handleRevealWord()}
+                    >
+                      Reveal Word
+                    </button>
+                  ) : null}
+                  {activeMatch.activeRound &&
+                  activeMatch.activeRound.status !== "in_progress" ? (
+                    <button
+                      type="button"
+                      className="btn-pill btn-pink"
+                      disabled={isBusy}
+                      onClick={() => void handleAdvanceNext()}
+                    >
+                      {nextActionLabel}
+                    </button>
+                  ) : null}
+                </>
               ) : null}
 
               {sceneMode === "winner" && activeMatch ? (
-                <div
-                  className="mode-cta-row"
-                  style={{ marginBlockStart: "14px" }}
-                >
+                <>
                   <button
                     type="button"
                     className="btn-pill btn-pink"
                     disabled={isBusy}
-                    onClick={() => {
-                      gameAudio.playButtonPop();
+                    onClick={() =>
                       void launchMatch(
                         "multiplayer",
                         activeMatch.participants.map((p) => p.playerId)
-                      );
-                    }}
+                      )
+                    }
                   >
-                    🔄 Play Again (Same Players)
+                    Play Again (Same Players)
                   </button>
                   <button
                     type="button"
                     className="btn-pill btn-outline"
-                    onClick={() => {
-                      gameAudio.playButtonPop();
-                      handleGoHome();
-                    }}
+                    onClick={handleGoHome}
                   >
-                    ← Back to Start Screen
+                    Back to Start Screen
                   </button>
-                </div>
+                </>
               ) : null}
-            </section>
+            </div>
 
-            {/* Results / Match Winner Scene displays the full career Scoreboard */}
             {sceneMode === "winner" ? (
               <ScoreboardCard
                 scoreboard={scoreboard}
@@ -639,12 +545,6 @@ export default function HomePage() {
         onClose={() => setAddWordOpen(false)}
         onSubmitWord={handleAddWord}
       />
-
-      <footer className="site-footer">
-        <div className="container-inner">
-          Zookeeper Hangman · 3rd–5th Grade Word Adventure!
-        </div>
-      </footer>
     </>
   );
 }

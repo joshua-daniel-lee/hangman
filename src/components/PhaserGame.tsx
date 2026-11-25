@@ -65,12 +65,8 @@ export const PhaserGame = forwardRef<IRefPhaserGame, PhaserGameProps>(
     return (
       <div
         ref={containerRef}
-        aria-label="Interactive Zookeeper Hangman Stage"
-        style={{
-          inlineSize: "100%",
-          maxInlineSize: "840px",
-          marginInline: "auto",
-        }}
+        className="phaser-viewport-card"
+        aria-label="Interactive Winter Zoo Snowman Hangman Stage"
       />
     );
   }

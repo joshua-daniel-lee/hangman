@@ -1,6 +1,6 @@
-# Hangman
+# Hangman — Winter Zoo Snowman Edition
 
-A lighthearted, bright Light Mode Hangman game built for elementary school players (3rd–5th grade vocabulary) featuring Animal Avatars, a friendly Zookeeper, upbeat Phaser audio, and both Single Player and Pass-and-Play Multiplayer modes backed by PostgreSQL.
+A lighthearted, bright Light Mode Winter Zoo Hangman game built for elementary school players (3rd–5th grade vocabulary) featuring 8 custom Animal Avatars, a friendly 6-part Snowman, upbeat Phaser audio, and both Single Player and Pass-and-Play Multiplayer modes backed by PostgreSQL.
 
 ## Gameplay & Vocabulary
 
@@ -9,7 +9,7 @@ A person who plays Hangman, identified by a case-insensitively unique display na
 _Avoid_: User, account, profile
 
 **Animal Avatar**:
-One of the selectable zoo animal characters (`panda`, `fox`, `penguin`, `lion`, `koala`, `dolphin`, `bunny`, `frog`) representing a Player on screen and across turns.
+One of the eight selectable Winter Zoo animal characters (`panda`, `penguin`, `tiger`, `otter`, `capybara`, `sloth`, `giraffe`, `elephant`) representing a Player on screen and across turns.
 _Avoid_: Profile picture, skin, icon
 
 **Match**:
@@ -33,15 +33,15 @@ The curated collection of 3rd-to-5th-grade playable Words available to be drawn 
 _Avoid_: Dictionary, word list, vocabulary
 
 **Guess**:
-A single `A–Z` letter submitted during an active Round, recorded as either a hit (reveals matching letters and resets consecutive misses) or a miss (adds one part to the Zookeeper and increments consecutive misses).
+A single `A–Z` letter submitted during an active Round, recorded as either a hit (reveals matching letters and resets consecutive misses) or a miss (adds one snowball/part to the Snowman and increments consecutive misses).
 _Avoid_: Move, attempt, input
 
 **Auto-Hint**:
 A free helper triggered automatically when a Player makes three missed Guesses in a row (while total misses remain under six and at least two distinct letters are still hidden), revealing all positions of one unguessed letter and resetting the miss streak.
 _Avoid_: Cheat, power-up, lifeline
 
-**Zookeeper**:
-The friendly six-part character (1: Safari Hat, 2: Head, 3: Vest/Torso, 4: Left Arm, 5: Right Arm, 6: Boots) assembled one part per missed Guess; when all six parts appear, the Zookeeper gently guides the mischievous animal home and the Round ends.
+**Snowman**:
+The friendly six-part character (`1`: Bottom Snowball, `2`: Middle Snowball & Scarf, `3`: Smiling Head, `4`: Winter Beanie Hat, `5`: Left Mitten Arm, `6`: Right Mitten Arm) stacked one part per missed Guess on the Winter Zoo stage; when all six parts appear, the Snowman waves and guides the animal to warm up in the lodge as the Round ends.
 _Avoid_: Gallows, hangman figure, executioner, health bar
 
 **Match Score**:
