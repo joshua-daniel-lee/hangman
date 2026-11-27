@@ -34,6 +34,22 @@ interface KeyButtonVisual {
   baseY: number;
 }
 
+/**
+ * Computes how many of the 6 Snowman parts have been built by correct letter slots so far:
+ * - 0 revealed slots -> 0 parts
+ * - Partial progress -> 1..5 parts proportional to revealed slots (reserving part 6 for solving the Word!)
+ * - Won Round (all slots revealed) -> 6 parts (complete Snowman!)
+ */
+export function computeBuiltSnowmanParts(round: RoundView): number {
+  if (round.status === "won") return 6;
+  const revealedSlots = round.maskedLetters.filter((ch) => ch !== null).length;
+  if (revealedSlots <= 0 || round.letterCount <= 0) return 0;
+  return Math.min(
+    5,
+    Math.max(1, Math.round((revealedSlots / round.letterCount) * 6))
+  );
+}
+
 export class RoundScene extends Phaser.Scene {
   private snowmanDisplay: SnowmanDisplay;
   private currentRound: RoundView | null = null;
@@ -49,7 +65,8 @@ export class RoundScene extends Phaser.Scene {
   private nextRoundCta?: Phaser.GameObjects.Container;
   private nextRoundCtaLabel?: Phaser.GameObjects.Text;
   private revealWordBtn?: Phaser.GameObjects.Container;
-  private missesBadgeText?: Phaser.GameObjects.Text;
+  private buildProgressText?: Phaser.GameObjects.Text;
+  private chancesBadgeText?: Phaser.GameObjects.Text;
   private keyButtons = new Map<string, KeyButtonVisual>();
 
   private unsubscribeDuplicate?: () => void;
@@ -57,7 +74,7 @@ export class RoundScene extends Phaser.Scene {
 
   constructor() {
     super("RoundScene");
-    this.snowmanDisplay = new SnowmanDisplay(345);
+    this.snowmanDisplay = new SnowmanDisplay(334);
   }
 
   create(data?: { stageState?: StageStatePayload }): void {
@@ -66,26 +83,26 @@ export class RoundScene extends Phaser.Scene {
     addWinterZooBackdrop(this, STAGE_WIDTH, STAGE_HEIGHT, 0.2);
     this.createParticleTextures();
 
-    // Left Frosted Snowman Stage Panel (412 x 452)
+    // Left Frosted Snowman Build Stage Panel (412 x 452)
     const stageFrame = this.add.graphics();
     stageFrame.fillStyle(0xffffff, 0.9);
     stageFrame.fillRoundedRect(32, 26, 412, 452, 24);
     stageFrame.lineStyle(2.5, 0x67b7c1, 1);
     stageFrame.strokeRoundedRect(32, 26, 412, 452, 24);
 
-    this.add
-      .text(238, 52, "❄️ WINTER ZOO SNOWMAN", {
+    this.buildProgressText = this.add
+      .text(238, 50, "⛄ SNOWMAN: 0 OF 6 PARTS BUILT", {
         fontFamily: PHASER_UI_FONT,
-        fontSize: "14px",
+        fontSize: "15px",
         fontStyle: "700",
         color: "#008b99",
       })
       .setOrigin(0.5, 0.5);
 
-    this.snowmanDisplay.mount(this, 238, 250);
+    this.snowmanDisplay.mount(this, 238, 246);
 
-    this.missesBadgeText = this.add
-      .text(238, 450, "6 of 6 snowballs left", {
+    this.chancesBadgeText = this.add
+      .text(238, 452, "❄️ 6 of 6 chances left", {
         fontFamily: PHASER_UI_FONT,
         fontSize: "17px",
         fontStyle: "700",
@@ -108,7 +125,7 @@ export class RoundScene extends Phaser.Scene {
     this.statusBanner = this.add.text(
       496,
       356,
-      "Tap a letter pill below or press A–Z on your keyboard!",
+      "Guess letters A–Z to build all 6 parts of your Snowman!",
       {
         fontFamily: PHASER_UI_FONT,
         fontSize: "20px",
@@ -237,7 +254,7 @@ export class RoundScene extends Phaser.Scene {
   private showerWinConfetti(): void {
     if (prefersReducedMotion()) return;
 
-    for (const [idx, x] of [300, 560, 820, 1080].entries()) {
+    for (const [idx, x] of [240, 520, 820, 1080].entries()) {
       this.time.delayedCall(idx * 90, () => {
         this.burstParticles(
           idx % 2 === 0 ? "particle-pink-confetti" : "particle-teal-star",
@@ -405,7 +422,6 @@ export class RoundScene extends Phaser.Scene {
       return;
     }
 
-    // Tactile crisp white key pill with teal bottom lip
     bg.fillStyle(0x67b7c1, 1);
     bg.fillRoundedRect(-width / 2, -height / 2 + 3, width, height, radius);
     bg.fillStyle(0xffffff, 0.98);
@@ -449,6 +465,7 @@ export class RoundScene extends Phaser.Scene {
   applyStageState(payload: StageStatePayload): void {
     const prevRoundId = this.currentRound?.id ?? null;
     const prevGuessCount = this.currentRound?.guessedLetters.length ?? 0;
+    const prevWrongCount = this.currentRound?.wrongGuesses ?? 0;
     const round = payload.round;
 
     this.currentRound = round;
@@ -463,6 +480,7 @@ export class RoundScene extends Phaser.Scene {
 
     if (!round) {
       this.snowmanDisplay.reset();
+      this.buildProgressText?.setText("⛄ SNOWMAN: 0 OF 6 PARTS BUILT");
       this.categorySignpost?.removeAll(true);
       this.slotsGroup?.removeAll(true);
       this.streakDotsGroup?.removeAll(true);
@@ -476,9 +494,12 @@ export class RoundScene extends Phaser.Scene {
     }
 
     const isBrandNewRound = prevRoundId !== round.id;
+    const builtParts = computeBuiltSnowmanParts(round);
+    this.buildProgressText?.setText(
+      `⛄ SNOWMAN: ${builtParts} OF 6 PARTS BUILT`
+    );
 
     if (round.status === "won") {
-      this.snowmanDisplay.setWrongGuesses(round.wrongGuesses);
       this.snowmanDisplay.playWin();
       this.playAvatarCheer();
       this.nextRoundCta?.setVisible(true);
@@ -487,39 +508,44 @@ export class RoundScene extends Phaser.Scene {
         this.showerWinConfetti();
       }
     } else if (round.status === "lost") {
+      this.snowmanDisplay.setBuiltParts(builtParts);
       this.snowmanDisplay.playLoss(this.playerAvatar);
       this.nextRoundCta?.setVisible(true);
       this.revealWordBtn?.setVisible(false);
     } else {
       this.nextRoundCta?.setVisible(false);
       this.revealWordBtn?.setVisible(true);
-      this.snowmanDisplay.setWrongGuesses(round.wrongGuesses);
+      this.snowmanDisplay.setBuiltParts(builtParts);
 
       if (payload.autoHintLetter) {
         this.snowmanDisplay.showSpeechBubble(
-          `3 misses! Free hint: '${payload.autoHintLetter}'!`
+          `3 misses! Free hint '${payload.autoHintLetter}' builds more!`
         );
-        this.burstParticles("particle-gold-sparkle", 856, 240, 26);
+        this.burstParticles("particle-gold-sparkle", 238, 220, 20);
+        this.burstParticles("particle-gold-sparkle", 856, 240, 24);
       } else if (isBrandNewRound) {
         this.snowmanDisplay.hideSpeechBubble();
       } else if (round.guessedLetters.length > prevGuessCount) {
         const latest = round.guessedLetters[round.guessedLetters.length - 1];
         if (latest.isCorrect) {
           this.snowmanDisplay.hideSpeechBubble();
+          this.burstParticles("particle-teal-star", 238, 220, 16);
           this.burstParticles("particle-teal-star", 856, 240, 20);
+        } else if (round.wrongGuesses > prevWrongCount) {
+          this.snowmanDisplay.playMissWobble();
         }
       }
     }
 
     const remaining = Math.max(0, round.maxWrongGuesses - round.wrongGuesses);
-    this.missesBadgeText?.setText(
-      `${remaining} of ${round.maxWrongGuesses} snowballs left`
+    this.chancesBadgeText?.setText(
+      `❄️ ${remaining} of ${round.maxWrongGuesses} chances left`
     );
 
     this.renderCategorySignpost(round, isBrandNewRound);
     this.renderWordSlots(round);
     this.renderStreakIndicator(round);
-    this.renderStatusBanner(round, payload.autoHintLetter ?? null);
+    this.renderStatusBanner(round, builtParts, payload.autoHintLetter ?? null);
 
     for (const visual of this.keyButtons.values()) {
       this.paintKeyState(visual, this.getLetterState(visual.letter));
@@ -712,7 +738,7 @@ export class RoundScene extends Phaser.Scene {
     }
 
     const hintLabel = this.add
-      .text(84, 10, "3 misses in a row = Free Snowman Auto-Hint!", {
+      .text(84, 10, "3 misses in a row = Free Auto-Hint to keep building!", {
         fontFamily: PHASER_UI_FONT,
         fontSize: "16px",
         fontStyle: "600",
@@ -725,6 +751,7 @@ export class RoundScene extends Phaser.Scene {
 
   private renderStatusBanner(
     round: RoundView,
+    builtParts: number,
     autoHintLetter: string | null
   ): void {
     if (!this.statusBanner) return;
@@ -732,7 +759,7 @@ export class RoundScene extends Phaser.Scene {
     if (round.status === "won") {
       this.statusBanner.setColor("#006b76");
       this.statusBanner.setText(
-        `Woohoo! You solved ${round.revealedWord} and earned +${round.pointsEarned} points!`
+        `⛄ You built the Snowman! Solved ${round.revealedWord} for +${round.pointsEarned} points!`
       );
       return;
     }
@@ -740,7 +767,7 @@ export class RoundScene extends Phaser.Scene {
     if (round.status === "lost") {
       this.statusBanner.setColor("#b81d58");
       this.statusBanner.setText(
-        `Good try! The secret Word was ${round.revealedWord}. (0 pts — your Score stays safe!)`
+        `Out of chances! The Word was ${round.revealedWord} (${builtParts}/6 Snowman parts built · Score stays safe!).`
       );
       return;
     }
@@ -748,7 +775,7 @@ export class RoundScene extends Phaser.Scene {
     if (autoHintLetter) {
       this.statusBanner.setColor("#b81d58");
       this.statusBanner.setText(
-        `❄️ Snowman Auto-Hint! Revealed '${autoHintLetter}' for free after 3 misses in a row!`
+        `❄️ Free Auto-Hint revealed '${autoHintLetter}' — Snowman is now ${builtParts}/6 built!`
       );
       return;
     }
@@ -756,14 +783,18 @@ export class RoundScene extends Phaser.Scene {
     this.statusBanner.setColor("#2b636b");
     if (round.guessedLetters.length === 0) {
       this.statusBanner.setText(
-        "Tap a letter pill below or press A–Z on your keyboard!"
+        "Guess letters A–Z to build all 6 parts of your Snowman!"
       );
     } else {
       const last = round.guessedLetters[round.guessedLetters.length - 1];
+      const remaining = Math.max(
+        0,
+        round.maxWrongGuesses - round.wrongGuesses
+      );
       this.statusBanner.setText(
         last.isCorrect
-          ? `Nice hit! '${last.letter}' is in the Word!`
-          : `No '${last.letter}' — snowball part ${round.wrongGuesses} of 6 added to the Snowman.`
+          ? `Nice hit! '${last.letter}' builds your Snowman (${builtParts} of 6 parts)!`
+          : `No '${last.letter}' — ${remaining} ${remaining === 1 ? "chance" : "chances"} left to finish building your Snowman!`
       );
     }
   }

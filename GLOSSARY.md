@@ -33,15 +33,15 @@ The curated collection of 3rd-to-5th-grade playable Words available to be drawn 
 _Avoid_: Dictionary, word list, vocabulary
 
 **Guess**:
-A single `A–Z` letter submitted during an active Round, recorded as either a hit (reveals matching letters and resets consecutive misses) or a miss (adds one snowball/part to the Snowman and increments consecutive misses).
+A single `A–Z` letter submitted during an active Round, recorded as either a hit (reveals matching letters, builds more of the Snowman, and resets consecutive misses) or a miss (uses one of the six allowed chances and increments consecutive misses).
 _Avoid_: Move, attempt, input
 
 **Auto-Hint**:
-A free helper triggered automatically when a Player makes three missed Guesses in a row (while total misses remain under six and at least two distinct letters are still hidden), revealing all positions of one unguessed letter and resetting the miss streak.
+A free helper triggered automatically when a Player makes three missed Guesses in a row (while total misses remain under six and at least two distinct letters are still hidden), revealing all positions of one unguessed letter, advancing the Snowman build, and resetting the miss streak.
 _Avoid_: Cheat, power-up, lifeline
 
 **Snowman**:
-The friendly six-part character (`1`: Bottom Snowball, `2`: Middle Snowball & Scarf, `3`: Smiling Head, `4`: Winter Beanie Hat, `5`: Left Mitten Arm, `6`: Right Mitten Arm) stacked one part per missed Guess on the Winter Zoo stage; when all six parts appear, the Snowman waves and guides the animal to warm up in the lodge as the Round ends.
+The friendly six-part character (`1`: Bottom Snowball, `2`: Middle Snowball & Scarf, `3`: Smiling Head, `4`: Winter Beanie Hat, `5`: Left Mitten Arm, `6`: Right Mitten Arm) built progressively from the ground up by **correct letter Guesses** on the Winter Zoo stage; uncovering every letter of the Word completes all six parts of the Snowman!
 _Avoid_: Gallows, hangman figure, executioner, health bar
 
 **Match Score**:

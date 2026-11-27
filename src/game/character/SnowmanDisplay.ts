@@ -32,7 +32,7 @@ export class SnowmanDisplay implements CharacterDisplay {
   private mood: "neutral" | "won" | "lost" = "neutral";
   private displayHeightPx: number;
 
-  constructor(displayHeightPx = 350) {
+  constructor(displayHeightPx = 340) {
     this.displayHeightPx = displayHeightPx;
   }
 
@@ -151,8 +151,16 @@ export class SnowmanDisplay implements CharacterDisplay {
     g.fillEllipse(0, baseY - 3, 236, 30);
   }
 
+  private drawGhostSilhouette(g: Phaser.GameObjects.Graphics): void {
+    // Subtle dotted snow-blueprint guide when 0 parts are built so kids see what they are building!
+    if (this.currentCount > 0 || this.mood === "lost") return;
+    g.lineStyle(2, LAGOON_TEAL, 0.28);
+    g.strokeCircle(0, 82, 54);
+    g.strokeCircle(0, 10, 40);
+    g.strokeCircle(0, -50, 32);
+  }
+
   private drawVectorFallback(g: Phaser.GameObjects.Graphics): void {
-    // Crisp vector Snowman fallback if canvas textures haven't initialized
     g.lineStyle(3, DEEP_TEAL_INK, 1);
     if (this.currentCount >= 1) {
       g.fillStyle(0xe8fcfd, 1);
@@ -193,12 +201,16 @@ export class SnowmanDisplay implements CharacterDisplay {
 
     if (this.partSprites.length === 6) {
       this.fallbackGraphics?.clear();
+      if (this.fallbackGraphics) {
+        this.drawGhostSilhouette(this.fallbackGraphics);
+      }
       // Paired 1-to-1 with Recipe 4 (04-draw-snowman-stage.pseudo.md)
       this.partSprites.forEach((sprite, idx) => {
         sprite.setVisible(idx + 1 <= this.currentCount);
       });
     } else if (this.fallbackGraphics) {
       this.fallbackGraphics.clear();
+      this.drawGhostSilhouette(this.fallbackGraphics);
       this.drawVectorFallback(this.fallbackGraphics);
     }
 
@@ -240,7 +252,7 @@ export class SnowmanDisplay implements CharacterDisplay {
     this.clearGuidedAnimal();
   }
 
-  setWrongGuesses(count: number): void {
+  setBuiltParts(count: number): void {
     const clamped = Math.max(0, Math.min(6, count));
     const grew = clamped > this.currentCount;
     this.currentCount = clamped;
@@ -256,42 +268,70 @@ export class SnowmanDisplay implements CharacterDisplay {
     ) {
       this.activeTween = this.scene.tweens.add({
         targets: this.characterContainer,
-        y: { from: -2, to: 10 },
-        duration: 210,
+        y: { from: -4, to: 10 },
+        duration: 220,
         ease: "Bounce.easeOut",
       });
     }
   }
 
+  playMissWobble(): void {
+    if (
+      this.currentCount === 0 ||
+      !this.scene ||
+      !this.characterContainer ||
+      prefersReducedMotion()
+    ) {
+      return;
+    }
+    this.clearTween();
+    this.activeTween = this.scene.tweens.add({
+      targets: this.characterContainer,
+      x: { from: -5, to: 5 },
+      duration: 55,
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => {
+        this.characterContainer?.setPosition(0, 10);
+      },
+    });
+  }
+
   playWin(): void {
+    // Solving the Word completes all 6 parts of your Snowman!
+    this.currentCount = 6;
     this.mood = "won";
     this.clearTween();
     this.redrawSnowman();
-    this.showSpeechBubble("Brrr-illiant spelling! You won!");
+    this.showSpeechBubble("Woohoo! You built the whole Snowman!");
     if (this.scene && this.characterContainer && !prefersReducedMotion()) {
       this.activeTween = this.scene.tweens.add({
         targets: this.characterContainer,
-        y: -2,
+        y: -4,
         duration: 240,
         yoyo: true,
-        repeat: 2,
+        repeat: 3,
         ease: "Sine.easeOut",
       });
     }
   }
 
   playLoss(avatarId: AnimalAvatarId = "panda"): void {
-    this.currentCount = 6;
+    // Keep only the parts built so far (0..5) — full Snowman is earned by solving the Word!
     this.mood = "lost";
     this.clearTween();
     this.redrawSnowman();
-    this.showSpeechBubble("Snowman complete! Let's warm up in the lodge!");
+    this.showSpeechBubble(
+      this.currentCount > 0
+        ? `Built ${this.currentCount} of 6 parts! Let's finish the next one!`
+        : "Out of chances! Let's build the next Snowman!"
+    );
 
     if (this.scene && this.rootContainer) {
       const animalY = this.displayHeightPx * 0.36;
       const animal = renderPhaserAvatar(
         this.scene,
-        128,
+        122,
         animalY,
         avatarId,
         28
@@ -302,32 +342,13 @@ export class SnowmanDisplay implements CharacterDisplay {
       if (!prefersReducedMotion()) {
         this.animalTween = this.scene.tweens.add({
           targets: animal,
-          x: 92,
-          y: { from: animalY, to: animalY - 12 },
-          duration: 380,
+          y: { from: animalY, to: animalY - 10 },
+          duration: 360,
           yoyo: true,
           repeat: 1,
           ease: "Sine.easeInOut",
-          onComplete: () => {
-            animal.setPosition(92, animalY);
-          },
         });
-      } else {
-        animal.setPosition(92, animalY);
       }
-    }
-
-    if (this.scene && this.characterContainer && !prefersReducedMotion()) {
-      this.activeTween = this.scene.tweens.add({
-        targets: this.characterContainer,
-        angle: { from: -3.5, to: 3.5 },
-        duration: 170,
-        yoyo: true,
-        repeat: 2,
-        onComplete: () => {
-          this.characterContainer?.setAngle(0);
-        },
-      });
     }
   }
 

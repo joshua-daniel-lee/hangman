@@ -29,18 +29,18 @@ Because `Snowman.jpeg` has a closed dark-teal outline (`#0B4650`) on a pure whit
 
 ```text
 +---------------------------------------------------+  ny = 0.00
-|                  [Miss 4: Hat]                    |
+|                  [Part 4: Hat]                    |
 |        Teal & Strawberry Pink Pom-Pom Beanie      |
 +---------------+-------------------+---------------+  ny ≈ 0.26..0.30 (curved brim)
-| [Miss 5]      |   [Miss 3: Head]  |      [Miss 6] |
+| [Part 5]      |   [Part 3: Head]  |      [Part 6] |
 | Left Twig Arm |  Smiling Carrot   | Right Twig Arm|
 | & Aqua Mitten |     Nose Head     | & Aqua Mitten |
 |               +-------------------+               |  ny ≈ 0.41..0.42 (chin/scarf)
-|               |  [Miss 2: Torso]  |               |
+|               |  [Part 2: Torso]  |               |
 +---------------+  Middle Snowball  +---------------+  ny = 0.498
                 |  & Striped Scarf  |
                 +-------------------+                  ny ≈ 0.63..0.66 (curved waist)
-                |  [Miss 1: Base]   |
+                |  [Part 1: Base]   |
                 |  Bottom Snowball  |
                 +-------------------+                  ny = 1.00
 ```

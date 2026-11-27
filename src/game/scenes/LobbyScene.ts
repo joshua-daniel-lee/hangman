@@ -41,10 +41,10 @@ export class LobbyScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0.5);
 
-    // Friendly full Snowman greeting players on the left!
+    // Friendly full Snowman mascot greeting players on the left!
     this.snowmanDisplay.mount(this, 290, 404);
-    this.snowmanDisplay.setWrongGuesses(6);
-    this.snowmanDisplay.showSpeechBubble("Welcome to the Winter Zoo!");
+    this.snowmanDisplay.setBuiltParts(6);
+    this.snowmanDisplay.showSpeechBubble("Guess letters to build a Snowman!");
 
     this.previewGroup = this.add.container(845, 290);
     this.rosterGroup = this.add.container(845, 566);

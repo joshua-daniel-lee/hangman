@@ -87,7 +87,7 @@ export class StartScene extends Phaser.Scene {
       .text(
         640,
         252,
-        "Pick your favorite Winter Zoo Animal Avatar and solve the secret Word before all 6\nparts of our friendly Snowman stack up! Play solo or take turns with friends.",
+        "Pick your favorite Winter Zoo Animal Avatar and build the 6-part Snowman\nwith correct letter Guesses before your 6 chances run out!",
         {
           fontFamily: PHASER_UI_FONT,
           fontSize: "19px",

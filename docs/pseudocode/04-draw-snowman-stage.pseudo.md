@@ -1,27 +1,34 @@
-# Recipe 4: Stack the 6-Part Snowman on the Winter Zoo Stage
+# Recipe 4: Build the 6-Part Snowman with Correct Letter Guesses
 
-> **Paired Real Code Module:** `src/game/character/SnowmanDisplay.ts` & `src/game/assets/ArtProcessor.ts`
+> **Paired Real Code Module:** `src/game/character/SnowmanDisplay.ts` & `src/game/scenes/RoundScene.ts`
 
-How Phaser 3 removes the white JPEG background via corner flood-fill and stacks one friendly **Snowman** part from the snowy ground up for each missed **Guess**.
+How Phaser 3 builds your friendly **Snowman** from the snowy ground up as you reveal letters of the secret **Word**!
 
 ## Plain-English Pseudocode
 
 ```text
-WHEN wrong_guesses changes on the Winter Zoo Stage:
-  1. Always draw the frosty snow mound at 0 misses.
-  2. Reveal 1 Snowman part from the ground up for each missed Guess:
-       - Miss 1: Big Bottom Snowball Base
-       - Miss 2: Middle Snowball & Teal/Pink Striped Scarf
-       - Miss 3: Smiling Snowman Head & Carrot Nose
-       - Miss 4: Lagoon Teal & Strawberry Pink Pom-Pom Beanie
-       - Miss 5: Left Twig Arm & Aqua Mitten
-       - Miss 6: Right Twig Arm & Aqua Mitten — Snowman waves you to the cozy lodge!
+WHEN a Player reveals letters of the secret Word:
+  1. Start at 0 parts built (showing the frosty snow mound & dotted snow-blueprint).
+  2. As revealed letter slots grow toward the full Word length, stack parts 1..5:
+       - Part 1: Big Bottom Snowball Base
+       - Part 2: Middle Snowball & Teal/Pink Striped Scarf
+       - Part 3: Smiling Snowman Head & Carrot Nose
+       - Part 4: Lagoon Teal & Strawberry Pink Pom-Pom Beanie
+       - Part 5: Left Twig Arm & Aqua Mitten
+  3. WHEN the final letter of the Word is solved (Round won!):
+       - Reveal Part 6 (Right Twig Arm & Aqua Mitten) — your completed Snowman cheers!
 ```
 
 ## Real TypeScript Code
 
 ```ts
-this.partSprites.forEach((sprite, idx) => {
-  sprite.setVisible(idx + 1 <= this.currentCount);
-});
+export function computeBuiltSnowmanParts(round: RoundView): number {
+  if (round.status === "won") return 6;
+  const revealedSlots = round.maskedLetters.filter((ch) => ch !== null).length;
+  if (revealedSlots <= 0 || round.letterCount <= 0) return 0;
+  return Math.min(
+    5,
+    Math.max(1, Math.round((revealedSlots / round.letterCount) * 6))
+  );
+}
 ```
