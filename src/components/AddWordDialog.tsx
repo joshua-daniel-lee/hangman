@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import {
   getCandidateWordError,
   getCategoryNameError,
 } from "@/shared/validation";
 import type { Player } from "@/types/domain";
+import { useModalDialog } from "./useModalDialog";
 
 const STARTER_CATEGORIES = [
   "Animals",
@@ -32,7 +33,6 @@ export function AddWordDialog({
   onClose,
   onSubmitWord,
 }: AddWordDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const wordInputRef = useRef<HTMLInputElement>(null);
   const categoryInputRef = useRef<HTMLInputElement>(null);
 
@@ -42,6 +42,14 @@ export function AddWordDialog({
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  const handleDialogClosed = useCallback(() => {
+    setWordError(null);
+    setCategoryError(null);
+    onClose();
+  }, [onClose]);
+
+  const dialogRef = useModalDialog(open, handleDialogClosed);
+
   const titleId = useId();
   const wordId = useId();
   const wordHintId = useId();
@@ -50,64 +58,6 @@ export function AddWordDialog({
   const categoryHintId = useId();
   const categoryErrorId = useId();
   const datalistId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setWordError(null);
-      setCategoryError(null);
-      onClose();
-    };
-
-    dialog.addEventListener("close", handleClose);
-
-    let cleanupFallback: (() => void) | undefined;
-    if (!("closedBy" in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const isOutside = (e: PointerEvent) => {
-        const r = dialog.getBoundingClientRect();
-        return (
-          e.clientX < r.left ||
-          e.clientX > r.right ||
-          e.clientY < r.top ||
-          e.clientY > r.bottom
-        );
-      };
-      const onPointerDown = (e: PointerEvent) => {
-        pressedOutside = isOutside(e);
-      };
-      const onPointerUp = (e: PointerEvent) => {
-        if (pressedOutside && isOutside(e)) {
-          dialog.close();
-        }
-      };
-      dialog.addEventListener("pointerdown", onPointerDown);
-      dialog.addEventListener("pointerup", onPointerUp);
-      cleanupFallback = () => {
-        dialog.removeEventListener("pointerdown", onPointerDown);
-        dialog.removeEventListener("pointerup", onPointerUp);
-      };
-    }
-
-    return () => {
-      dialog.removeEventListener("close", handleClose);
-      cleanupFallback?.();
-    };
-  }, [onClose]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -163,7 +113,7 @@ export function AddWordDialog({
         >
           <h1
             id={titleId}
-            style={{ margin: 0, fontSize: "24px", fontWeight: 700 }}
+            style={{ margin: 0, fontSize: "22px", fontWeight: 600 }}
           >
             Add a Word to the Word Bank
           </h1>
@@ -233,7 +183,7 @@ export function AddWordDialog({
           <div className="form-field">
             <label htmlFor={categoryId}>Category *</label>
             <span id={categoryHintId} className="field-hint">
-              Shown on the big Sunny Zoo signpost during the Round (for example:
+              Shown on the Winter Zoo signpost during the Round (for example:
               Animals, Space, Food).
             </span>
             <input
@@ -281,7 +231,7 @@ export function AddWordDialog({
             style={{
               display: "flex",
               justifyContent: "flex-end",
-              gap: "10px",
+              gap: "12px",
               marginBlockStart: "20px",
             }}
           >

@@ -2,10 +2,10 @@ import * as Phaser from "phaser";
 import { getAnimalAvatarMeta, type AnimalAvatarId } from "@/shared/avatars";
 import { getDifficultyTierMeta } from "@/shared/tiers";
 import type { DifficultyTier, MatchView, RoundView } from "@/types/domain";
-import { gameAudio } from "../audio/GameAudioManager";
 import { EventBus, type StageStatePayload } from "../EventBus";
 import {
   addWinterZooBackdrop,
+  buildPhaserDifficultyPills,
   buildPhaserPillButton,
   PHASER_UI_FONT,
   prefersReducedMotion,
@@ -68,7 +68,7 @@ export class RoundScene extends Phaser.Scene {
   private soloPostWinControls?: Phaser.GameObjects.Container;
   private soloLostCta?: Phaser.GameObjects.Container;
   private selectedNextTier: DifficultyTier = 1;
-  private tierOptionBgs = new Map<DifficultyTier, Phaser.GameObjects.Graphics>();
+  private syncSoloTierPills?: (tier: DifficultyTier) => void;
   private revealWordBtn?: Phaser.GameObjects.Container;
   private buildProgressText?: Phaser.GameObjects.Text;
   private chancesBadgeText?: Phaser.GameObjects.Text;
@@ -312,36 +312,21 @@ export class RoundScene extends Phaser.Scene {
 
   private buildSoloPostWinControls(): void {
     const group = this.add.container(856, 434);
-    this.tierOptionBgs.clear();
-
-    const tiers: Array<{ tier: DifficultyTier; label: string; x: number }> = [
-      { tier: 1, label: "Low", x: -308 },
-      { tier: 2, label: "Med", x: -214 },
-      { tier: 3, label: "Hard", x: -120 },
-    ];
-
-    for (const spec of tiers) {
-      const pill = this.add.container(spec.x, 0);
-      const bg = this.add.graphics();
-      const txt = this.add
-        .text(0, 0, spec.label, {
-          fontFamily: PHASER_UI_FONT,
-          fontSize: "16px",
-          fontStyle: "700",
-          color: "#003b44",
-        })
-        .setOrigin(0.5, 0.5);
-      pill.add([bg, txt]);
-      pill.setSize(84, 44);
-      pill.setInteractive({ useHandCursor: true });
-      pill.on("pointerup", () => {
-        gameAudio.playButtonPop();
-        this.selectedNextTier = spec.tier;
-        this.refreshSoloTierPills();
-      });
-      this.tierOptionBgs.set(spec.tier, bg);
-      group.add(pill);
-    }
+    const pills = buildPhaserDifficultyPills(this, {
+      parent: group,
+      items: [
+        { tier: 1, label: "Low", x: -308 },
+        { tier: 2, label: "Med", x: -214 },
+        { tier: 3, label: "Hard", x: -120 },
+      ],
+      pillWidth: 84,
+      pillHeight: 44,
+      initialTier: this.selectedNextTier,
+      onSelect: (tier) => {
+        this.selectedNextTier = tier;
+      },
+    });
+    this.syncSoloTierPills = pills.setActiveTier;
 
     const nextRoundBtn = buildPhaserPillButton(this, {
       x: 56,
@@ -372,18 +357,6 @@ export class RoundScene extends Phaser.Scene {
 
     group.setVisible(false);
     this.soloPostWinControls = group;
-    this.refreshSoloTierPills();
-  }
-
-  private refreshSoloTierPills(): void {
-    for (const [tier, bg] of this.tierOptionBgs.entries()) {
-      const active = tier === this.selectedNextTier;
-      bg.clear();
-      bg.fillStyle(active ? 0xd9f7fa : 0xffffff, 1);
-      bg.lineStyle(2.5, active ? 0x008b99 : 0x67b7c1, 1);
-      bg.fillRoundedRect(-42, -22, 84, 44, 22);
-      bg.strokeRoundedRect(-42, -22, 84, 44, 22);
-    }
   }
 
   private buildKeyboard(): void {
@@ -596,7 +569,7 @@ export class RoundScene extends Phaser.Scene {
     const isBrandNewRound = prevRoundId !== round.id;
     if (isBrandNewRound) {
       this.selectedNextTier = round.difficultyTier;
-      this.refreshSoloTierPills();
+      this.syncSoloTierPills?.(round.difficultyTier);
     }
     const isSinglePlayer = payload.match?.mode === "single";
     const builtParts = computeBuiltSnowmanParts(round);

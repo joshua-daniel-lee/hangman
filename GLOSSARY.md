@@ -1,6 +1,6 @@
 # Hangman — Winter Zoo Snowman Edition
 
-A lighthearted, bright Light Mode Winter Zoo Hangman game built for elementary school players (3rd–5th grade vocabulary) featuring 8 custom Animal Avatars, a friendly 6-part Snowman, upbeat Phaser audio, and both Single Player and Pass-and-Play Multiplayer modes backed by PostgreSQL.
+A lighthearted, bright Light Mode Winter Zoo Hangman game built for elementary school players (3rd–5th grade vocabulary) featuring 9 custom Animal Avatars, a friendly 6-part Snowman, upbeat Phaser audio, and both Single Player and Pass-and-Play Multiplayer modes backed by PostgreSQL.
 
 ## Gameplay & Vocabulary
 
@@ -33,7 +33,7 @@ The curated collection of 3rd-to-5th-grade playable Words available to be drawn 
 _Avoid_: Dictionary, word list, vocabulary
 
 **Guess**:
-A single `A–Z` letter submitted during an active Round, recorded as either a hit (reveals matching letters, builds more of the Snowman, and resets consecutive misses) or a miss (uses one of the six allowed chances and increments consecutive misses).
+A single `A–Z` letter submitted during an active Round, recorded as either a hit (reveals matching letters and builds more of the Snowman without resetting the Auto-Hint wrong-guess counter) or a miss (uses one of the six allowed chances and increments the Auto-Hint wrong-guess counter).
 _Avoid_: Move, attempt, input
 
 **Auto-Hint**:

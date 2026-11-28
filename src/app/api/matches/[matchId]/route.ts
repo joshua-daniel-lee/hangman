@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { advanceMatchTurn, getMatchById } from "@/server/matches";
+import {
+  advanceMatchTurn,
+  finishMatch,
+  getMatchById,
+} from "@/server/matches";
 import { ValidationError } from "@/server/players";
 
 export async function GET(
@@ -29,10 +33,26 @@ export async function POST(
   try {
     const { matchId } = await context.params;
     const body = await request.json().catch(() => ({}));
-    const result = await advanceMatchTurn(matchId, {
-      difficultyTier: body?.difficultyTier,
-      action: body?.action,
-    });
+    const action = body?.action;
+
+    if (
+      action !== undefined &&
+      action !== null &&
+      action !== "advance" &&
+      action !== "finish"
+    ) {
+      return NextResponse.json(
+        { error: "Match action must be 'advance' or 'finish'." },
+        { status: 400 }
+      );
+    }
+
+    const result =
+      action === "finish"
+        ? await finishMatch(matchId)
+        : await advanceMatchTurn(matchId, {
+            difficultyTier: body?.difficultyTier,
+          });
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof ValidationError) {

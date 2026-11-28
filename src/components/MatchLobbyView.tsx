@@ -6,6 +6,7 @@ import { ANIMAL_AVATARS, type AnimalAvatarId } from "@/shared/avatars";
 import { getPlayerNameError } from "@/shared/validation";
 import type { DifficultyPlan, MatchMode, Player } from "@/types/domain";
 import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
+import { AvatarRadioFieldset } from "./AvatarRadioFieldset";
 
 export interface LobbyPreviewState {
   name: string;
@@ -71,7 +72,6 @@ export function MatchLobbyView({
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
-  const avatarRadioName = useId();
   const difficultyRadioName = useId();
 
   useEffect(() => {
@@ -315,31 +315,15 @@ export function MatchLobbyView({
           </div>
         </div>
 
-        <fieldset className="choice-fieldset">
-          <legend className="choice-legend">
-            Pick Your Animal Avatar (3 × 3 Winter Zoo Crew)
-          </legend>
-          <div className="avatar-picker-grid">
-            {ANIMAL_AVATARS.map((animal) => (
-              <label key={animal.id} className="avatar-option-btn">
-                <input
-                  type="radio"
-                  name={avatarRadioName}
-                  value={animal.id}
-                  checked={selectedAvatar === animal.id}
-                  className="visually-hidden"
-                  onChange={() => {
-                    gameAudio.playButtonPop();
-                    setSelectedAvatar(animal.id);
-                    setAvatarTouched(true);
-                  }}
-                />
-                <AnimalAvatarIllustration avatar={animal.id} size={46} />
-                <span>{animal.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <AvatarRadioFieldset
+          legend="Pick Your Animal Avatar (3 × 3 Winter Zoo Crew)"
+          selectedAvatar={selectedAvatar}
+          avatarSize={46}
+          onSelect={(id) => {
+            setSelectedAvatar(id);
+            setAvatarTouched(true);
+          }}
+        />
 
         <button
           type="submit"

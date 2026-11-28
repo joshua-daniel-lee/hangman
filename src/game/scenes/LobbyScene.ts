@@ -1,5 +1,6 @@
 import * as Phaser from "phaser";
 import { getAnimalAvatarMeta } from "@/shared/avatars";
+import { DIFFICULTY_PLAN_SUMMARY } from "@/shared/tiers";
 import type { StageStatePayload } from "../EventBus";
 import {
   addWinterZooBackdrop,
@@ -67,10 +68,15 @@ export class LobbyScene extends Phaser.Scene {
     const typedName = payload.lobbyPreviewName?.trim() || "Your Explorer";
     const roster = payload.lobbyRoster ?? [];
 
+    const plan =
+      payload.lobbyDifficultyPlan ??
+      (mode === "multiplayer" ? "escalating" : "tier_1");
+    const planSummary = DIFFICULTY_PLAN_SUMMARY[plan];
+
     this.headerBadge?.setText(
       mode === "multiplayer"
-        ? "❄️ PASS & PLAY MULTIPLAYER LOBBY · 3 ESCALATING WINTER ROUNDS"
-        : "❄️ SINGLE PLAYER WINTER ZOO LOBBY · ESCALATING ROUNDS"
+        ? `❄️ PASS & PLAY MULTIPLAYER LOBBY · ${planSummary.lobbyHeaderSuffix}`
+        : `❄️ SINGLE PLAYER WINTER ZOO LOBBY · ${planSummary.lobbyHeaderSuffix}`
     );
 
     this.previewGroup.removeAll(true);
@@ -147,14 +153,8 @@ export class LobbyScene extends Phaser.Scene {
         this.rosterGroup?.add([pNode, pLabel]);
       });
     } else {
-      const planLabel =
-        payload.lobbyDifficultyPlan === "tier_3"
-          ? "Hard Rounds (9–10 Letters · +30 Bonus)"
-          : payload.lobbyDifficultyPlan === "tier_2"
-            ? "Medium Rounds (7–8 Letters · +15 Bonus)"
-            : "Low Rounds (5–6 Letters) — switchable after any Round!";
       const soloTip = this.add
-        .text(0, -14, `Selected Difficulty: ${planLabel}`, {
+        .text(0, -14, `Selected Difficulty: ${planSummary.soloTip}`, {
           fontFamily: PHASER_UI_FONT,
           fontSize: "18px",
           fontStyle: "700",

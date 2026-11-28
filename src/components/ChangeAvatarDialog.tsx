@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { gameAudio } from "@/game/audio/GameAudioManager";
-import { ANIMAL_AVATARS, type AnimalAvatarId } from "@/shared/avatars";
-import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
+import { useCallback, useEffect, useId, useState } from "react";
+import type { AnimalAvatarId } from "@/shared/avatars";
+import { AvatarRadioFieldset } from "./AvatarRadioFieldset";
+import { useModalDialog } from "./useModalDialog";
 
 interface ChangeAvatarDialogProps {
   open: boolean;
@@ -24,14 +24,12 @@ export function ChangeAvatarDialog({
   onClose,
   onSaveAvatar,
 }: ChangeAvatarDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedAvatar, setSelectedAvatar] =
     useState<AnimalAvatarId>(currentAvatar);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const titleId = useId();
-  const groupName = useId();
 
   useEffect(() => {
     if (open) {
@@ -40,62 +38,12 @@ export function ChangeAvatarDialog({
     }
   }, [open, currentAvatar]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = "";
-      setErrorText(null);
-      onClose();
-    };
-
-    dialog.addEventListener("close", handleClose);
-
-    let cleanupFallback: (() => void) | undefined;
-    if (!("closedBy" in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const isOutside = (e: PointerEvent) => {
-        const r = dialog.getBoundingClientRect();
-        return (
-          e.clientX < r.left ||
-          e.clientX > r.right ||
-          e.clientY < r.top ||
-          e.clientY > r.bottom
-        );
-      };
-      const onPointerDown = (e: PointerEvent) => {
-        pressedOutside = isOutside(e);
-      };
-      const onPointerUp = (e: PointerEvent) => {
-        if (pressedOutside && isOutside(e)) {
-          dialog.close();
-        }
-      };
-      dialog.addEventListener("pointerdown", onPointerDown);
-      dialog.addEventListener("pointerup", onPointerUp);
-      cleanupFallback = () => {
-        dialog.removeEventListener("pointerdown", onPointerDown);
-        dialog.removeEventListener("pointerup", onPointerUp);
-      };
-    }
-
-    return () => {
-      dialog.removeEventListener("close", handleClose);
-      cleanupFallback?.();
-    };
+  const handleDialogClosed = useCallback(() => {
+    setErrorText(null);
+    onClose();
   }, [onClose]);
+
+  const dialogRef = useModalDialog(open, handleDialogClosed);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -130,7 +78,7 @@ export function ChangeAvatarDialog({
         >
           <h1
             id={titleId}
-            style={{ margin: 0, fontSize: "23px", fontWeight: 700 }}
+            style={{ margin: 0, fontSize: "22px", fontWeight: 600 }}
           >
             Change {playerName}&apos;s Avatar
           </h1>
@@ -152,30 +100,12 @@ export function ChangeAvatarDialog({
         </p>
 
         <form onSubmit={handleSubmit}>
-          <fieldset className="choice-fieldset">
-            <legend className="choice-legend">
-              Pick any of the 9 Winter Zoo Animal Avatars:
-            </legend>
-            <div className="avatar-picker-grid">
-              {ANIMAL_AVATARS.map((animal) => (
-                <label key={animal.id} className="avatar-option-btn">
-                  <input
-                    type="radio"
-                    name={groupName}
-                    value={animal.id}
-                    checked={selectedAvatar === animal.id}
-                    className="visually-hidden"
-                    onChange={() => {
-                      gameAudio.playButtonPop();
-                      setSelectedAvatar(animal.id);
-                    }}
-                  />
-                  <AnimalAvatarIllustration avatar={animal.id} size={56} />
-                  <span>{animal.label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <AvatarRadioFieldset
+            legend="Pick any of the 9 Winter Zoo Animal Avatars:"
+            selectedAvatar={selectedAvatar}
+            avatarSize={56}
+            onSelect={setSelectedAvatar}
+          />
 
           {errorText ? (
             <div className="field-error visible" role="status">
@@ -187,7 +117,7 @@ export function ChangeAvatarDialog({
             style={{
               display: "flex",
               justifyContent: "flex-end",
-              gap: "10px",
+              gap: "12px",
               marginBlockStart: "20px",
             }}
           >

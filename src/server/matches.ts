@@ -348,11 +348,76 @@ export async function createMatch(input: {
   return { match, scoreboard };
 }
 
+export async function finishMatch(rawMatchId: unknown): Promise<{
+  match: MatchView;
+  scoreboard: Player[];
+}> {
+  const matchId = Number(rawMatchId);
+  if (!Number.isInteger(matchId) || matchId <= 0) {
+    throw new ValidationError("A valid Match ID is required.");
+  }
+
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const matchRes = await client.query<MatchRow>(
+      `SELECT id, mode, status, difficulty_plan, total_rotations, current_rotation,
+              current_turn_index, created_at, finished_at
+       FROM matches
+       WHERE id = $1
+       FOR UPDATE`,
+      [matchId]
+    );
+    if (matchRes.rows.length === 0) {
+      throw new ValidationError("Match not found.");
+    }
+
+    const matchRow = matchRes.rows[0];
+    if (matchRow.status !== "completed") {
+      const openCheck = await client.query<{ id: number }>(
+        `SELECT id FROM rounds
+         WHERE match_id = $1 AND status = 'in_progress'
+         LIMIT 1`,
+        [matchId]
+      );
+      if (openCheck.rows.length > 0) {
+        throw new ValidationError(
+          "Finish or reveal the current Round before completing the Match!"
+        );
+      }
+
+      await client.query(
+        `UPDATE matches
+         SET status = 'completed',
+             finished_at = NOW()
+         WHERE id = $1`,
+        [matchId]
+      );
+    }
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const [match, scoreboard] = await Promise.all([
+    getMatchById(matchId),
+    listScoreboard(),
+  ]);
+
+  return { match, scoreboard };
+}
+
 export async function advanceMatchTurn(
   rawMatchId: unknown,
   options?: {
     difficultyTier?: unknown;
-    action?: unknown;
   }
 ): Promise<{
   match: MatchView;
@@ -373,16 +438,6 @@ export async function advanceMatchTurn(
     }
     requestedTierOverride = numTier;
   }
-
-  if (
-    options?.action !== undefined &&
-    options?.action !== null &&
-    options?.action !== "advance" &&
-    options?.action !== "finish"
-  ) {
-    throw new ValidationError("Match action must be 'advance' or 'finish'.");
-  }
-  const requestedFinish = options?.action === "finish";
 
   const pool = getPool();
   const client = await pool.connect();
@@ -435,22 +490,6 @@ export async function advanceMatchTurn(
       throw new ValidationError(
         "Finish or reveal the current Round before advancing!"
       );
-    }
-
-    if (requestedFinish) {
-      await client.query(
-        `UPDATE matches
-         SET status = 'completed',
-             finished_at = NOW()
-         WHERE id = $1`,
-        [matchId]
-      );
-      await client.query("COMMIT");
-      const [match, scoreboard] = await Promise.all([
-        getMatchById(matchId),
-        listScoreboard(),
-      ]);
-      return { match, scoreboard };
     }
 
     let nextTurn = currentTurn + 1;

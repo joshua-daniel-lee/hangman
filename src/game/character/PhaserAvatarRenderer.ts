@@ -1,5 +1,6 @@
 import * as Phaser from "phaser";
 import { getAnimalAvatarMeta, type AnimalAvatarId } from "@/shared/avatars";
+import type { DifficultyTier } from "@/types/domain";
 import { gameAudio } from "../audio/GameAudioManager";
 
 export const PHASER_UI_FONT =
@@ -52,29 +53,6 @@ export function renderPhaserAvatar(
       .image(0, 0, texKey)
       .setDisplaySize(radius * 1.82, radius * 1.82);
     container.add(img);
-    return container;
-  }
-
-  // Built-in storybook Winter Owl fallback if /art/Owl.jpeg is ever absent
-  if (avatarId === "owl") {
-    const owlG = scene.add.graphics();
-    const s = radius / 28;
-    owlG.fillStyle(0xf3d5a5, 1);
-    owlG.lineStyle(2 * s, 0x003b44, 1);
-    owlG.fillCircle(0, 2 * s, 16 * s);
-    owlG.strokeCircle(0, 2 * s, 16 * s);
-    owlG.fillStyle(0x008b99, 1);
-    owlG.fillTriangle(-14 * s, -8 * s, -18 * s, -20 * s, -5 * s, -12 * s);
-    owlG.fillTriangle(14 * s, -8 * s, 18 * s, -20 * s, 5 * s, -12 * s);
-    owlG.fillStyle(0xffffff, 1);
-    owlG.fillCircle(-6 * s, 0, 5.5 * s);
-    owlG.fillCircle(6 * s, 0, 5.5 * s);
-    owlG.fillStyle(0x003b44, 1);
-    owlG.fillCircle(-6 * s, 0, 3 * s);
-    owlG.fillCircle(6 * s, 0, 3 * s);
-    owlG.fillStyle(0xffb703, 1);
-    owlG.fillTriangle(-3 * s, 4 * s, 3 * s, 4 * s, 0, 9 * s);
-    container.add(owlG);
     return container;
   }
 
@@ -220,4 +198,64 @@ export function buildPhaserPillButton(
   });
 
   return { container, labelText };
+}
+
+export function buildPhaserDifficultyPills(
+  scene: Phaser.Scene,
+  options: {
+    parent: Phaser.GameObjects.Container;
+    items: ReadonlyArray<{ tier: DifficultyTier; label: string; x: number }>;
+    pillWidth: number;
+    pillHeight: number;
+    initialTier: DifficultyTier;
+    onSelect: (tier: DifficultyTier) => void;
+  }
+): { setActiveTier: (tier: DifficultyTier) => void } {
+  const bgs = new Map<DifficultyTier, Phaser.GameObjects.Graphics>();
+  let activeTier = options.initialTier;
+  const hw = options.pillWidth / 2;
+  const hh = options.pillHeight / 2;
+
+  const repaint = () => {
+    for (const [tier, bg] of bgs.entries()) {
+      const active = tier === activeTier;
+      bg.clear();
+      bg.fillStyle(active ? 0xd9f7fa : 0xffffff, 1);
+      bg.lineStyle(2.5, active ? 0x008b99 : 0x67b7c1, 1);
+      bg.fillRoundedRect(-hw, -hh, options.pillWidth, options.pillHeight, hh);
+      bg.strokeRoundedRect(-hw, -hh, options.pillWidth, options.pillHeight, hh);
+    }
+  };
+
+  for (const item of options.items) {
+    const pill = scene.add.container(item.x, 0);
+    const bg = scene.add.graphics();
+    const txt = scene.add
+      .text(0, 0, item.label, {
+        fontFamily: PHASER_UI_FONT,
+        fontSize: "16px",
+        fontStyle: "700",
+        color: "#003b44",
+      })
+      .setOrigin(0.5, 0.5);
+    pill.add([bg, txt]);
+    pill.setSize(options.pillWidth, options.pillHeight);
+    pill.setInteractive({ useHandCursor: true });
+    pill.on("pointerup", () => {
+      gameAudio.playButtonPop();
+      activeTier = item.tier;
+      repaint();
+      options.onSelect(item.tier);
+    });
+    bgs.set(item.tier, bg);
+    options.parent.add(pill);
+  }
+
+  repaint();
+  return {
+    setActiveTier: (tier: DifficultyTier) => {
+      activeTier = tier;
+      repaint();
+    },
+  };
 }

@@ -1,5 +1,6 @@
 import * as Phaser from "phaser";
-import { ANIMAL_AVATARS } from "@/shared/avatars";
+import { ANIMAL_AVATARS, OWL_FALLBACK_SVG_DATA_URI } from "@/shared/avatars";
+import { probeCustomOwlArt } from "@/shared/owlProbe";
 import {
   AVATAR_CANVAS_SIZE,
   createTransparentCutoutCanvas,
@@ -32,15 +33,22 @@ interface StageUpdatableScene extends Phaser.Scene {
 }
 
 class BootScene extends Phaser.Scene {
-  constructor() {
+  private hasCustomOwlArt: boolean;
+
+  constructor(hasCustomOwlArt: boolean) {
     super("BootScene");
+    this.hasCustomOwlArt = hasCustomOwlArt;
   }
 
   preload(): void {
     this.load.image("winter-bg", "/art/Background.jpeg");
     this.load.image("snowman-raw", "/art/Snowman.jpeg");
     for (const animal of ANIMAL_AVATARS) {
-      this.load.image(`avatar-raw-${animal.id}`, animal.artPath);
+      const src =
+        animal.id === "owl" && !this.hasCustomOwlArt
+          ? OWL_FALLBACK_SVG_DATA_URI
+          : animal.artPath;
+      this.load.image(`avatar-raw-${animal.id}`, src);
     }
   }
 
@@ -87,6 +95,8 @@ class BootScene extends Phaser.Scene {
 export async function startHangmanPhaserGame(
   parent: HTMLElement
 ): Promise<Phaser.Game> {
+  const hasCustomOwlArt = await probeCustomOwlArt();
+
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     width: STAGE_WIDTH,
@@ -98,7 +108,7 @@ export async function startHangmanPhaserGame(
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
     scene: [
-      new BootScene(),
+      new BootScene(hasCustomOwlArt),
       new StartScene(),
       new LobbyScene(),
       new TurnHandoffScene(),

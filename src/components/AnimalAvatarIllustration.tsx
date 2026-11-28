@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   getAnimalAvatarMeta,
   OWL_FALLBACK_SVG_DATA_URI,
   type AnimalAvatarId,
 } from "@/shared/avatars";
+import { probeCustomOwlArt } from "@/shared/owlProbe";
 
 interface AnimalAvatarIllustrationProps {
   avatar: AnimalAvatarId;
@@ -19,9 +20,30 @@ export function AnimalAvatarIllustration({
   label = false,
 }: AnimalAvatarIllustrationProps) {
   const meta = getAnimalAvatarMeta(avatar);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [hasCustomOwl, setHasCustomOwl] = useState<boolean | null>(
+    avatar === "owl" ? null : true
+  );
+
+  useEffect(() => {
+    if (avatar !== "owl") {
+      setHasCustomOwl(true);
+      return;
+    }
+    let active = true;
+    void probeCustomOwlArt().then((ok) => {
+      if (active) setHasCustomOwl(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, [avatar]);
+
   const resolvedSrc =
-    failedSrc === meta.artPath ? OWL_FALLBACK_SVG_DATA_URI : meta.artPath;
+    avatar === "owl"
+      ? hasCustomOwl
+        ? meta.artPath
+        : OWL_FALLBACK_SVG_DATA_URI
+      : meta.artPath;
 
   return (
     <span
@@ -53,11 +75,6 @@ export function AnimalAvatarIllustration({
           alt={label ? "" : meta.label}
           width={size}
           height={size}
-          onError={() => {
-            if (failedSrc !== meta.artPath) {
-              setFailedSrc(meta.artPath);
-            }
-          }}
           style={{
             inlineSize: "100%",
             blockSize: "100%",

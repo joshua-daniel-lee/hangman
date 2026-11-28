@@ -560,27 +560,50 @@ export default function HomePage() {
                       >
                         See Game Over &amp; Scores
                       </button>
-                    ) : (
+                    ) : activeMatch.mode === "single" ? (
                       <>
+                        <button
+                          type="button"
+                          className="btn-pill btn-teal"
+                          disabled={isBusy}
+                          onClick={() => void handleAdvanceNext(1)}
+                        >
+                          Next Round: Low
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-pill btn-teal"
+                          disabled={isBusy}
+                          onClick={() => void handleAdvanceNext(2)}
+                        >
+                          Next Round: Med
+                        </button>
                         <button
                           type="button"
                           className="btn-pill btn-pink"
                           disabled={isBusy}
-                          onClick={() => void handleAdvanceNext()}
+                          onClick={() => void handleAdvanceNext(3)}
                         >
-                          {nextActionLabel}
+                          Next Round: Hard
                         </button>
-                        {activeMatch.mode === "single" ? (
-                          <button
-                            type="button"
-                            className="btn-pill btn-outline"
-                            disabled={isBusy}
-                            onClick={() => void handleFinishMatch()}
-                          >
-                            Finish &amp; See Scores
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          className="btn-pill btn-outline"
+                          disabled={isBusy}
+                          onClick={() => void handleFinishMatch()}
+                        >
+                          Finish &amp; See Scores
+                        </button>
                       </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-pill btn-pink"
+                        disabled={isBusy}
+                        onClick={() => void handleAdvanceNext()}
+                      >
+                        {nextActionLabel}
+                      </button>
                     )
                   ) : null}
                 </>
@@ -588,20 +611,67 @@ export default function HomePage() {
 
               {sceneMode === "winner" && activeMatch ? (
                 <>
-                  <button
-                    type="button"
-                    className="btn-pill btn-pink"
-                    disabled={isBusy}
-                    onClick={() =>
-                      void launchMatch(
-                        activeMatch.mode,
-                        activeMatch.participants.map((p) => p.playerId),
-                        activeMatch.difficultyPlan
-                      )
-                    }
-                  >
-                    Play Again
-                  </button>
+                  {activeMatch.mode === "single" ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-pill btn-teal"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void launchMatch(
+                            "single",
+                            activeMatch.participants.map((p) => p.playerId),
+                            "tier_1"
+                          )
+                        }
+                      >
+                        Play Again (Low)
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-pill btn-teal"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void launchMatch(
+                            "single",
+                            activeMatch.participants.map((p) => p.playerId),
+                            "tier_2"
+                          )
+                        }
+                      >
+                        Play Again (Med)
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-pill btn-pink"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void launchMatch(
+                            "single",
+                            activeMatch.participants.map((p) => p.playerId),
+                            "tier_3"
+                          )
+                        }
+                      >
+                        Play Again (Hard)
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-pill btn-pink"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void launchMatch(
+                          "multiplayer",
+                          activeMatch.participants.map((p) => p.playerId),
+                          activeMatch.difficultyPlan
+                        )
+                      }
+                    >
+                      Play Again (Same Players)
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-pill btn-outline"

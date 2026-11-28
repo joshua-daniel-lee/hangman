@@ -1,10 +1,10 @@
 import * as Phaser from "phaser";
-import { tierToDifficultyPlan } from "@/shared/tiers";
+import { resolveTierForPlan, tierToDifficultyPlan } from "@/shared/tiers";
 import type { DifficultyPlan, DifficultyTier } from "@/types/domain";
-import { gameAudio } from "../audio/GameAudioManager";
 import { EventBus, type StageStatePayload } from "../EventBus";
 import {
   addWinterZooBackdrop,
+  buildPhaserDifficultyPills,
   buildPhaserPillButton,
   PHASER_UI_FONT,
   prefersReducedMotion,
@@ -22,7 +22,7 @@ export class MatchWinnerScene extends Phaser.Scene {
   private confettiTimer?: Phaser.Time.TimerEvent;
   private hasWinners = false;
   private selectedPlayAgainPlan: DifficultyPlan = "tier_1";
-  private soloTierBgs = new Map<DifficultyTier, Phaser.GameObjects.Graphics>();
+  private syncSoloTierButtons?: (tier: DifficultyTier) => void;
 
   constructor() {
     super("MatchWinnerScene");
@@ -91,7 +91,6 @@ export class MatchWinnerScene extends Phaser.Scene {
 
   private buildSoloDifficultySelector(): void {
     const group = this.add.container(640, 548);
-    this.soloTierBgs.clear();
 
     const label = this.add
       .text(-210, 0, "Next Run Difficulty:", {
@@ -103,50 +102,24 @@ export class MatchWinnerScene extends Phaser.Scene {
       .setOrigin(0.5, 0.5);
     group.add(label);
 
-    const opts: Array<{ tier: DifficultyTier; text: string; x: number }> = [
-      { tier: 1, text: "Low (5–6)", x: -30 },
-      { tier: 2, text: "Med (7–8)", x: 112 },
-      { tier: 3, text: "Hard (9–10)", x: 256 },
-    ];
-
-    for (const opt of opts) {
-      const btn = this.add.container(opt.x, 0);
-      const bg = this.add.graphics();
-      const txt = this.add
-        .text(0, 0, opt.text, {
-          fontFamily: PHASER_UI_FONT,
-          fontSize: "16px",
-          fontStyle: "700",
-          color: "#003b44",
-        })
-        .setOrigin(0.5, 0.5);
-      btn.add([bg, txt]);
-      btn.setSize(128, 42);
-      btn.setInteractive({ useHandCursor: true });
-      btn.on("pointerup", () => {
-        gameAudio.playButtonPop();
-        this.selectedPlayAgainPlan = tierToDifficultyPlan(opt.tier);
-        this.refreshSoloTierButtons();
-      });
-      this.soloTierBgs.set(opt.tier, bg);
-      group.add(btn);
-    }
+    const pills = buildPhaserDifficultyPills(this, {
+      parent: group,
+      items: [
+        { tier: 1, label: "Low (5–6)", x: -30 },
+        { tier: 2, label: "Med (7–8)", x: 112 },
+        { tier: 3, label: "Hard (9–10)", x: 256 },
+      ],
+      pillWidth: 128,
+      pillHeight: 42,
+      initialTier: 1,
+      onSelect: (tier) => {
+        this.selectedPlayAgainPlan = tierToDifficultyPlan(tier);
+      },
+    });
+    this.syncSoloTierButtons = pills.setActiveTier;
 
     group.setVisible(false);
     this.soloDifficultyGroup = group;
-    this.refreshSoloTierButtons();
-  }
-
-  private refreshSoloTierButtons(): void {
-    for (const [tier, bg] of this.soloTierBgs.entries()) {
-      const plan = tierToDifficultyPlan(tier);
-      const active = this.selectedPlayAgainPlan === plan;
-      bg.clear();
-      bg.fillStyle(active ? 0xd9f7fa : 0xffffff, 1);
-      bg.lineStyle(2.5, active ? 0x008b99 : 0x67b7c1, 1);
-      bg.fillRoundedRect(-64, -21, 128, 42, 21);
-      bg.strokeRoundedRect(-64, -21, 128, 42, 21);
-    }
   }
 
   private ensureConfettiTextures(): void {
@@ -209,7 +182,7 @@ export class MatchWinnerScene extends Phaser.Scene {
 
     const match = payload.match;
     this.selectedPlayAgainPlan = match.difficultyPlan;
-    this.refreshSoloTierButtons();
+    this.syncSoloTierButtons?.(resolveTierForPlan(match.difficultyPlan, 1));
 
     if (match.mode === "single") {
       this.soloDifficultyGroup?.setVisible(true);
@@ -270,7 +243,7 @@ export class MatchWinnerScene extends Phaser.Scene {
       .text(
         0,
         -112,
-        `Words Solved This Run: ${player.roundsWon}   ·   Session Score: +${player.matchScore} pts   ·   Career Total: ${player.careerScore} pts`,
+        `Words Solved This Run: ${player.roundsWon}   ·   Match Score: +${player.matchScore} pts   ·   Career Total: ${player.careerScore} pts`,
         {
           fontFamily: PHASER_UI_FONT,
           fontSize: "20px",

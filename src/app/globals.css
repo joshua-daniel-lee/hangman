@@ -380,15 +380,21 @@ img {
 }
 
 .sr-focus-bar:focus-within {
+  position: fixed;
+  inset-block-end: 16px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  padding: 10px;
-  background: rgba(255, 255, 255, 0.96);
-  border-radius: var(--rounded-full);
+  gap: 8px;
+  padding: 12px 16px;
+  max-inline-size: calc(100dvw - 32px);
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: var(--rounded-xl);
   border: 2px solid var(--brand-pink);
-  margin-inline: auto;
+  box-shadow: var(--shadow-modal);
 }
 
 /* Fieldsets & 3x3 Avatar Choice Cards (card & forms guides: no layout-shifting border-width/padding change) */
@@ -410,15 +416,15 @@ img {
 .avatar-picker-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .avatar-option-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 9px 8px;
+  gap: 4px;
+  padding: 8px;
   border-radius: var(--rounded-lg);
   border: 2px solid var(--hairline);
   background: var(--surface-aqua);
@@ -451,8 +457,8 @@ img {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 9px 15px;
+  gap: 8px;
+  padding: 8px 16px;
   border-radius: var(--rounded-full);
   border: 2px solid var(--hairline-strong);
   background: var(--canvas);

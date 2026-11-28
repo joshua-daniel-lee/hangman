@@ -503,7 +503,7 @@ export async function submitGuess(
       );
       const nextWrongGuesses = Number(row.wrong_guesses) + (isCorrect ? 0 : 1);
       // Correct guesses do NOT reset wrong-guess progress toward the 3-wrong Auto-Hint!
-      let nextConsecutiveMisses = isCorrect
+      let nextMissesSinceHint = isCorrect
         ? Number(row.consecutive_misses ?? 0)
         : Number(row.consecutive_misses ?? 0) + 1;
       let nextHintsUsed = Number(row.hints_used ?? 0);
@@ -559,10 +559,10 @@ export async function submitGuess(
           roundId,
           playerId,
           wrongGuesses: MAX_WRONG_GUESSES,
-          consecutiveMisses: nextConsecutiveMisses,
+          consecutiveMisses: nextMissesSinceHint,
         });
       } else {
-        if (nextConsecutiveMisses >= 3) {
+        if (nextMissesSinceHint >= 3) {
           const distinctSecretLetters = Array.from(new Set([...row.word]));
           const unrevealedLetters = distinctSecretLetters.filter(
             (ch) => !correctSet.has(ch)
@@ -583,7 +583,7 @@ export async function submitGuess(
             autoHintLetter = chosenHint;
             nextHintsUsed += 1;
           }
-          nextConsecutiveMisses = 0;
+          nextMissesSinceHint = 0;
         }
 
         await client.query(
@@ -592,7 +592,7 @@ export async function submitGuess(
                consecutive_misses = $2,
                hints_used = $3
            WHERE id = $4`,
-          [nextWrongGuesses, nextConsecutiveMisses, nextHintsUsed, roundId]
+          [nextWrongGuesses, nextMissesSinceHint, nextHintsUsed, roundId]
         );
       }
 
@@ -603,7 +603,7 @@ export async function submitGuess(
           ...row,
           status: nextStatus,
           wrong_guesses: nextWrongGuesses,
-          consecutive_misses: nextConsecutiveMisses,
+          consecutive_misses: nextMissesSinceHint,
           hints_used: nextHintsUsed,
           points_earned: pointsEarned,
           finished_at: finishedAt,
