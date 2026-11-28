@@ -55,6 +55,29 @@ export function renderPhaserAvatar(
     return container;
   }
 
+  // Built-in storybook Winter Owl fallback if /art/Owl.jpeg is ever absent
+  if (avatarId === "owl") {
+    const owlG = scene.add.graphics();
+    const s = radius / 28;
+    owlG.fillStyle(0xf3d5a5, 1);
+    owlG.lineStyle(2 * s, 0x003b44, 1);
+    owlG.fillCircle(0, 2 * s, 16 * s);
+    owlG.strokeCircle(0, 2 * s, 16 * s);
+    owlG.fillStyle(0x008b99, 1);
+    owlG.fillTriangle(-14 * s, -8 * s, -18 * s, -20 * s, -5 * s, -12 * s);
+    owlG.fillTriangle(14 * s, -8 * s, 18 * s, -20 * s, 5 * s, -12 * s);
+    owlG.fillStyle(0xffffff, 1);
+    owlG.fillCircle(-6 * s, 0, 5.5 * s);
+    owlG.fillCircle(6 * s, 0, 5.5 * s);
+    owlG.fillStyle(0x003b44, 1);
+    owlG.fillCircle(-6 * s, 0, 3 * s);
+    owlG.fillCircle(6 * s, 0, 3 * s);
+    owlG.fillStyle(0xffb703, 1);
+    owlG.fillTriangle(-3 * s, 4 * s, 3 * s, 4 * s, 0, 9 * s);
+    container.add(owlG);
+    return container;
+  }
+
   // Minimal fallback initial badge if texture not yet ready
   const fallback = scene.add
     .text(0, 0, meta.label.slice(0, 2).toUpperCase(), {

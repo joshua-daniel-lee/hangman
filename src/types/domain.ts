@@ -2,6 +2,7 @@ import type { AnimalAvatarId } from "@/shared/avatars";
 
 export type RoundStatus = "in_progress" | "won" | "lost";
 export type DifficultyTier = 1 | 2 | 3;
+export type DifficultyPlan = "tier_1" | "tier_2" | "tier_3" | "escalating";
 export type MatchMode = "single" | "multiplayer";
 export type MatchStatus = "in_progress" | "completed";
 
@@ -67,6 +68,7 @@ export interface MatchView {
   id: number;
   mode: MatchMode;
   status: MatchStatus;
+  difficultyPlan: DifficultyPlan;
   totalRotations: number;
   currentRotation: number;
   difficultyTier: DifficultyTier;

@@ -1,5 +1,12 @@
 import type { AnimalAvatarId } from "@/shared/avatars";
-import type { MatchMode, MatchView, Player, RoundView } from "@/types/domain";
+import type {
+  DifficultyPlan,
+  DifficultyTier,
+  MatchMode,
+  MatchView,
+  Player,
+  RoundView,
+} from "@/types/domain";
 
 export type PhaserSceneMode =
   | "start"
@@ -14,6 +21,7 @@ export interface StageStatePayload {
   lobbyMode?: MatchMode;
   lobbyPreviewName?: string;
   lobbyPreviewAvatar?: AnimalAvatarId;
+  lobbyDifficultyPlan?: DifficultyPlan;
   lobbyRoster?: Player[];
   match: MatchView | null;
   round: RoundView | null;
@@ -28,14 +36,15 @@ export interface HangmanEventMap {
   "stage-state-updated": StageStatePayload;
   "letter-guess-requested": { letter: string };
   "duplicate-letter-pressed": { letter: string };
-  "next-round-requested": Record<string, never>;
+  "next-round-requested": { difficultyTier?: DifficultyTier };
+  "finish-match-requested": Record<string, never>;
   "reveal-word-requested": Record<string, never>;
   "start-single-requested": Record<string, never>;
   "start-multi-requested": Record<string, never>;
   "resume-match-requested": Record<string, never>;
   "open-add-word-requested": Record<string, never>;
   "turn-handoff-ready": Record<string, never>;
-  "play-again-requested": Record<string, never>;
+  "play-again-requested": { difficultyPlan?: DifficultyPlan };
   "go-home-requested": Record<string, never>;
 }
 

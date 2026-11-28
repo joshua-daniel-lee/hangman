@@ -1,7 +1,8 @@
 import * as Phaser from "phaser";
 import { getAnimalAvatarMeta, type AnimalAvatarId } from "@/shared/avatars";
 import { getDifficultyTierMeta } from "@/shared/tiers";
-import type { MatchView, RoundView } from "@/types/domain";
+import type { DifficultyTier, MatchView, RoundView } from "@/types/domain";
+import { gameAudio } from "../audio/GameAudioManager";
 import { EventBus, type StageStatePayload } from "../EventBus";
 import {
   addWinterZooBackdrop,
@@ -64,6 +65,10 @@ export class RoundScene extends Phaser.Scene {
   private statusBanner?: Phaser.GameObjects.Text;
   private nextRoundCta?: Phaser.GameObjects.Container;
   private nextRoundCtaLabel?: Phaser.GameObjects.Text;
+  private soloPostWinControls?: Phaser.GameObjects.Container;
+  private soloLostCta?: Phaser.GameObjects.Container;
+  private selectedNextTier: DifficultyTier = 1;
+  private tierOptionBgs = new Map<DifficultyTier, Phaser.GameObjects.Graphics>();
   private revealWordBtn?: Phaser.GameObjects.Container;
   private buildProgressText?: Phaser.GameObjects.Text;
   private chancesBadgeText?: Phaser.GameObjects.Text;
@@ -140,7 +145,7 @@ export class RoundScene extends Phaser.Scene {
       y: 432,
       width: 332,
       height: 54,
-      label: "Play Next Round →",
+      label: "Next Player's Turn →",
       variant: "pink",
       fontSize: "20px",
       onClick: () => EventBus.emit("next-round-requested", {}),
@@ -148,6 +153,23 @@ export class RoundScene extends Phaser.Scene {
     nextBtn.container.setVisible(false);
     this.nextRoundCta = nextBtn.container;
     this.nextRoundCtaLabel = nextBtn.labelText;
+
+    // Single Player Lost CTA -> opens Game Over & Scoreboard view!
+    const lostBtn = buildPhaserPillButton(this, {
+      x: 856,
+      y: 432,
+      width: 356,
+      height: 54,
+      label: "See Game Over & Scores →",
+      variant: "pink",
+      fontSize: "20px",
+      onClick: () => EventBus.emit("finish-match-requested", {}),
+    });
+    lostBtn.container.setVisible(false);
+    this.soloLostCta = lostBtn.container;
+
+    // Single Player Won Controls -> Low / Med / Hard difficulty pills + Play Next Round + Finish & Scores!
+    this.buildSoloPostWinControls();
 
     const revealBtn = buildPhaserPillButton(this, {
       x: 1126,
@@ -286,6 +308,82 @@ export class RoundScene extends Phaser.Scene {
       this.keydownHandler = undefined;
     }
     this.snowmanDisplay.destroy();
+  }
+
+  private buildSoloPostWinControls(): void {
+    const group = this.add.container(856, 434);
+    this.tierOptionBgs.clear();
+
+    const tiers: Array<{ tier: DifficultyTier; label: string; x: number }> = [
+      { tier: 1, label: "Low", x: -308 },
+      { tier: 2, label: "Med", x: -214 },
+      { tier: 3, label: "Hard", x: -120 },
+    ];
+
+    for (const spec of tiers) {
+      const pill = this.add.container(spec.x, 0);
+      const bg = this.add.graphics();
+      const txt = this.add
+        .text(0, 0, spec.label, {
+          fontFamily: PHASER_UI_FONT,
+          fontSize: "16px",
+          fontStyle: "700",
+          color: "#003b44",
+        })
+        .setOrigin(0.5, 0.5);
+      pill.add([bg, txt]);
+      pill.setSize(84, 44);
+      pill.setInteractive({ useHandCursor: true });
+      pill.on("pointerup", () => {
+        gameAudio.playButtonPop();
+        this.selectedNextTier = spec.tier;
+        this.refreshSoloTierPills();
+      });
+      this.tierOptionBgs.set(spec.tier, bg);
+      group.add(pill);
+    }
+
+    const nextRoundBtn = buildPhaserPillButton(this, {
+      x: 56,
+      y: 0,
+      width: 230,
+      height: 48,
+      label: "Play Next Round →",
+      variant: "pink",
+      fontSize: "18px",
+      onClick: () =>
+        EventBus.emit("next-round-requested", {
+          difficultyTier: this.selectedNextTier,
+        }),
+    });
+    group.add(nextRoundBtn.container);
+
+    const finishBtn = buildPhaserPillButton(this, {
+      x: 274,
+      y: 0,
+      width: 184,
+      height: 46,
+      label: "Finish & Scores",
+      variant: "outline",
+      fontSize: "16px",
+      onClick: () => EventBus.emit("finish-match-requested", {}),
+    });
+    group.add(finishBtn.container);
+
+    group.setVisible(false);
+    this.soloPostWinControls = group;
+    this.refreshSoloTierPills();
+  }
+
+  private refreshSoloTierPills(): void {
+    for (const [tier, bg] of this.tierOptionBgs.entries()) {
+      const active = tier === this.selectedNextTier;
+      bg.clear();
+      bg.fillStyle(active ? 0xd9f7fa : 0xffffff, 1);
+      bg.lineStyle(2.5, active ? 0x008b99 : 0x67b7c1, 1);
+      bg.fillRoundedRect(-42, -22, 84, 44, 22);
+      bg.strokeRoundedRect(-42, -22, 84, 44, 22);
+    }
   }
 
   private buildKeyboard(): void {
@@ -485,6 +583,8 @@ export class RoundScene extends Phaser.Scene {
       this.slotsGroup?.removeAll(true);
       this.streakDotsGroup?.removeAll(true);
       this.nextRoundCta?.setVisible(false);
+      this.soloPostWinControls?.setVisible(false);
+      this.soloLostCta?.setVisible(false);
       this.revealWordBtn?.setVisible(false);
       this.statusBanner?.setText("Getting your next secret Word ready...");
       for (const visual of this.keyButtons.values()) {
@@ -494,6 +594,11 @@ export class RoundScene extends Phaser.Scene {
     }
 
     const isBrandNewRound = prevRoundId !== round.id;
+    if (isBrandNewRound) {
+      this.selectedNextTier = round.difficultyTier;
+      this.refreshSoloTierPills();
+    }
+    const isSinglePlayer = payload.match?.mode === "single";
     const builtParts = computeBuiltSnowmanParts(round);
     this.buildProgressText?.setText(
       `⛄ SNOWMAN: ${builtParts} OF 6 PARTS BUILT`
@@ -502,7 +607,9 @@ export class RoundScene extends Phaser.Scene {
     if (round.status === "won") {
       this.snowmanDisplay.playWin();
       this.playAvatarCheer();
-      this.nextRoundCta?.setVisible(true);
+      this.nextRoundCta?.setVisible(!isSinglePlayer);
+      this.soloPostWinControls?.setVisible(isSinglePlayer);
+      this.soloLostCta?.setVisible(false);
       this.revealWordBtn?.setVisible(false);
       if (!isBrandNewRound) {
         this.showerWinConfetti();
@@ -510,16 +617,20 @@ export class RoundScene extends Phaser.Scene {
     } else if (round.status === "lost") {
       this.snowmanDisplay.setBuiltParts(builtParts);
       this.snowmanDisplay.playLoss(this.playerAvatar);
-      this.nextRoundCta?.setVisible(true);
+      this.nextRoundCta?.setVisible(!isSinglePlayer);
+      this.soloPostWinControls?.setVisible(false);
+      this.soloLostCta?.setVisible(isSinglePlayer);
       this.revealWordBtn?.setVisible(false);
     } else {
       this.nextRoundCta?.setVisible(false);
+      this.soloPostWinControls?.setVisible(false);
+      this.soloLostCta?.setVisible(false);
       this.revealWordBtn?.setVisible(true);
       this.snowmanDisplay.setBuiltParts(builtParts);
 
       if (payload.autoHintLetter) {
         this.snowmanDisplay.showSpeechBubble(
-          `3 misses! Free hint '${payload.autoHintLetter}' builds more!`
+          `3 wrong! Free hint '${payload.autoHintLetter}' builds more!`
         );
         this.burstParticles("particle-gold-sparkle", 238, 220, 20);
         this.burstParticles("particle-gold-sparkle", 856, 240, 24);
@@ -738,7 +849,7 @@ export class RoundScene extends Phaser.Scene {
     }
 
     const hintLabel = this.add
-      .text(84, 10, "3 misses in a row = Free Auto-Hint to keep building!", {
+      .text(84, 10, "Every 3 wrong guesses = Free Auto-Hint!", {
         fontFamily: PHASER_UI_FONT,
         fontSize: "16px",
         fontStyle: "600",

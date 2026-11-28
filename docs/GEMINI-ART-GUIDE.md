@@ -18,6 +18,7 @@ All custom artwork lives in **`public/art/`** and is automatically processed at 
 | **Sloth Avatar** | `public/art/Sloth.jpeg` | `2048 × 2048` | Cutout portrait for `sloth` |
 | **Giraffe Avatar** | `public/art/Giraffe.jpeg` | `2048 × 2048` | Cutout portrait for `giraffe` |
 | **Elephant Avatar** | `public/art/Elephant.jpeg` | `2048 × 2048` | Cutout portrait for `elephant` |
+| **Winter Owl Avatar** | `public/art/Owl.jpeg` | `2048 × 2048` | Cutout portrait for `owl` (with built-in SVG/vector fallback if absent) |
 
 ---
 

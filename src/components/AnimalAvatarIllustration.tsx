@@ -1,6 +1,11 @@
 "use client";
 
-import { getAnimalAvatarMeta, type AnimalAvatarId } from "@/shared/avatars";
+import { useState } from "react";
+import {
+  getAnimalAvatarMeta,
+  OWL_FALLBACK_SVG_DATA_URI,
+  type AnimalAvatarId,
+} from "@/shared/avatars";
 
 interface AnimalAvatarIllustrationProps {
   avatar: AnimalAvatarId;
@@ -14,6 +19,9 @@ export function AnimalAvatarIllustration({
   label = false,
 }: AnimalAvatarIllustrationProps) {
   const meta = getAnimalAvatarMeta(avatar);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const resolvedSrc =
+    failedSrc === meta.artPath ? OWL_FALLBACK_SVG_DATA_URI : meta.artPath;
 
   return (
     <span
@@ -41,10 +49,15 @@ export function AnimalAvatarIllustration({
         }}
       >
         <img
-          src={meta.artPath}
+          src={resolvedSrc}
           alt={label ? "" : meta.label}
           width={size}
           height={size}
+          onError={() => {
+            if (failedSrc !== meta.artPath) {
+              setFailedSrc(meta.artPath);
+            }
+          }}
           style={{
             inlineSize: "100%",
             blockSize: "100%",

@@ -21,6 +21,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const result = await createMatch({
       mode: body?.mode,
       playerIds: body?.playerIds,
+      difficultyPlan: body?.difficultyPlan,
     });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

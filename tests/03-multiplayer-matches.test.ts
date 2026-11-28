@@ -55,10 +55,15 @@ async function revealRound(roundId: number) {
   return res.json();
 }
 
-async function advanceMatch(matchId: number) {
+async function advanceMatch(
+  matchId: number,
+  payload?: Record<string, unknown>
+) {
   const res = await postAdvanceMatch(
     new Request(`http://localhost:8080/api/matches/${matchId}`, {
       method: "POST",
+      headers: payload ? { "Content-Type": "application/json" } : undefined,
+      body: payload ? JSON.stringify(payload) : undefined,
     }),
     { params: Promise.resolve({ matchId: String(matchId) }) }
   );
@@ -332,5 +337,146 @@ describe("v2 03: Pass-and-Play Multiplayer Matches, escalating rotations, & Matc
     const completed = await advanceMatch(matchId);
     expect(completed.body.match.status).toBe("completed");
     expect(completed.body.match.winnerPlayerIds).toEqual([maya.id, sam.id]);
+  });
+
+  test("lets Players pick Low (tier_1), Medium (tier_2), or Hard (tier_3) Rounds in Lobby and switch difficulty between Single Player Rounds", async () => {
+    await seedWordBank([
+      { word: "APPLE", category: "Food" }, // 5 letters (Low / tier_1)
+      { word: "PANCAKE", category: "Food" }, // 7 letters (Med / tier_2)
+      { word: "PINEAPPLE", category: "Food" }, // 9 letters (Hard / tier_3)
+    ]);
+
+    const maya = await upsertPlayer("maya", "owl");
+    const sam = await upsertPlayer("sam", "otter");
+
+    // 1. Single Player starts directly on Hard (tier_3 -> 9-letter PINEAPPLE, +30 bonus!)
+    const soloHardRes = await postMatch(
+      new Request("http://localhost:8080/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "single",
+          playerIds: [maya.id],
+          difficultyPlan: "tier_3",
+        }),
+      })
+    );
+    expect(soloHardRes.status).toBe(201);
+    const soloHard = (await soloHardRes.json()).match;
+    expect(soloHard.difficultyPlan).toBe("tier_3");
+    expect(soloHard.difficultyTier).toBe(3);
+    expect(soloHard.activeRound.letterCount).toBe(9);
+
+    const winHard = await guessAllLetters(soloHard.activeRound.id, [
+      "P",
+      "I",
+      "N",
+      "E",
+      "A",
+      "L",
+    ]);
+    expect(winHard.round.pointsEarned).toBe(150);
+
+    // 2. Switch Single Player next Round down to Medium (difficultyTier: 2 -> 7-letter PANCAKE)
+    const soloMed = await advanceMatch(soloHard.id, { difficultyTier: 2 });
+    expect(soloMed.status).toBe(200);
+    expect(soloMed.body.match.difficultyPlan).toBe("tier_2");
+    expect(soloMed.body.match.difficultyTier).toBe(2);
+    expect(soloMed.body.match.activeRound.letterCount).toBe(7);
+    await revealRound(soloMed.body.match.activeRound.id);
+
+    // 3. Switch Single Player next Round down to Low (difficultyTier: 1 -> 5-letter APPLE)
+    const soloLow = await advanceMatch(soloHard.id, { difficultyTier: 1 });
+    expect(soloLow.body.match.difficultyPlan).toBe("tier_1");
+    expect(soloLow.body.match.difficultyTier).toBe(1);
+    expect(soloLow.body.match.activeRound.letterCount).toBe(5);
+    await revealRound(soloLow.body.match.activeRound.id);
+
+    // 4. Multiplayer locked to All Hard ('tier_3') serves 9-10 letter Words even in Rotation 1!
+    const multiHardRes = await postMatch(
+      new Request("http://localhost:8080/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "multiplayer",
+          playerIds: [maya.id, sam.id],
+          difficultyPlan: "tier_3",
+        }),
+      })
+    );
+    expect(multiHardRes.status).toBe(201);
+    const multiHard = (await multiHardRes.json()).match;
+    expect(multiHard.difficultyPlan).toBe("tier_3");
+    expect(multiHard.currentRotation).toBe(1);
+    expect(multiHard.difficultyTier).toBe(3);
+    expect(multiHard.activeRound.letterCount).toBe(9);
+  });
+
+  test("supports Single Player Game Over completion (action: finish), rejects invalid actions, and returns empty winnerPlayerIds on 0-point Multiplayer finishes", async () => {
+    await seedWordBank([
+      { word: "APPLE", category: "Food" },
+      { word: "TIGER", category: "Animals" },
+    ]);
+
+    const maya = await upsertPlayer("maya", "owl");
+    const sam = await upsertPlayer("sam", "penguin");
+
+    // 1. Single Player wins Round 1, loses Round 2, then finishes Match to view Game Over & Scoreboard
+    const soloRes = await postMatch(
+      new Request("http://localhost:8080/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "single",
+          playerIds: [maya.id],
+          difficultyPlan: "tier_1",
+        }),
+      })
+    );
+    const solo = (await soloRes.json()).match;
+
+    // Reveal Round 1 (lost -> 0 pts), verify invalid action is rejected with 400, then finish Match!
+    await revealRound(solo.activeRound.id);
+    const badAction = await advanceMatch(solo.id, { action: "explode" });
+    expect(badAction.status).toBe(400);
+
+    const finishedSolo = await advanceMatch(solo.id, { action: "finish" });
+    expect(finishedSolo.status).toBe(200);
+    expect(finishedSolo.body.match.status).toBe("completed");
+    expect(finishedSolo.body.match.winnerPlayerIds).toEqual([]);
+    expect(finishedSolo.body.match.activeRound.status).toBe("lost");
+    expect(["APPLE", "TIGER"]).toContain(
+      finishedSolo.body.match.activeRound.revealedWord
+    );
+    expect(Array.isArray(finishedSolo.body.scoreboard)).toBe(true);
+
+    // Once completed, GET /api/matches returns null so Start Screen isn't stuck resuming a finished Match
+    const latestAfterSolo = await (await getLatestMatch()).json();
+    expect(latestAfterSolo.match).toBeNull();
+
+    // 2. Multiplayer 0-point finish (all rotations revealed/lost) -> winnerPlayerIds is [] (no false 1st-place tie!)
+    const multiRes = await postMatch(
+      new Request("http://localhost:8080/api/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "multiplayer",
+          playerIds: [maya.id, sam.id],
+          difficultyPlan: "tier_1",
+        }),
+      })
+    );
+    let current = (await multiRes.json()).match;
+    const mId = current.id;
+
+    // 2 players x 3 rotations = 6 turns all revealed (0 points)
+    for (let step = 0; step < 6; step++) {
+      await revealRound(current.activeRound.id);
+      const next = await advanceMatch(mId);
+      current = next.body.match;
+    }
+
+    expect(current.status).toBe("completed");
+    expect(current.winnerPlayerIds).toEqual([]);
   });
 });

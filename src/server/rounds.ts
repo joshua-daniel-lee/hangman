@@ -502,8 +502,9 @@ export async function submitGuess(
         allGuesses.filter((g) => g.is_correct).map((g) => g.letter)
       );
       const nextWrongGuesses = Number(row.wrong_guesses) + (isCorrect ? 0 : 1);
+      // Correct guesses do NOT reset wrong-guess progress toward the 3-wrong Auto-Hint!
       let nextConsecutiveMisses = isCorrect
-        ? 0
+        ? Number(row.consecutive_misses ?? 0)
         : Number(row.consecutive_misses ?? 0) + 1;
       let nextHintsUsed = Number(row.hints_used ?? 0);
 

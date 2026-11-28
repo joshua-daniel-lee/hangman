@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS players (
     AND name ~ '^[A-Za-z0-9 ]+$'
   ),
   avatar TEXT NOT NULL DEFAULT 'panda' CHECK (
-    avatar IN ('panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant')
+    avatar IN ('panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant', 'owl')
   ),
   score INTEGER NOT NULL DEFAULT 0 CHECK (score >= 0),
   wins INTEGER NOT NULL DEFAULT 0 CHECK (wins >= 0),
@@ -35,14 +35,14 @@ BEGIN
   UPDATE players
   SET avatar = 'panda'
   WHERE avatar NOT IN (
-    'panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant'
+    'panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant', 'owl'
   );
 
   ALTER TABLE players
     ADD CONSTRAINT players_avatar_check
     CHECK (
       avatar IN (
-        'panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant'
+        'panda', 'penguin', 'tiger', 'otter', 'capybara', 'sloth', 'giraffe', 'elephant', 'owl'
       )
     );
 END $$;
@@ -86,12 +86,29 @@ CREATE TABLE IF NOT EXISTS matches (
   id SERIAL PRIMARY KEY,
   mode TEXT NOT NULL CHECK (mode IN ('single', 'multiplayer')),
   status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed')),
+  difficulty_plan TEXT NOT NULL DEFAULT 'escalating' CHECK (
+    difficulty_plan IN ('tier_1', 'tier_2', 'tier_3', 'escalating')
+  ),
   total_rotations INTEGER NOT NULL DEFAULT 3 CHECK (total_rotations >= 1),
   current_rotation INTEGER NOT NULL DEFAULT 1 CHECK (current_rotation >= 1),
   current_turn_index INTEGER NOT NULL DEFAULT 0 CHECK (current_turn_index >= 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   finished_at TIMESTAMPTZ
 );
+
+ALTER TABLE matches
+  ADD COLUMN IF NOT EXISTS difficulty_plan TEXT NOT NULL DEFAULT 'escalating';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'matches_difficulty_plan_check'
+  ) THEN
+    ALTER TABLE matches
+      ADD CONSTRAINT matches_difficulty_plan_check
+      CHECK (difficulty_plan IN ('tier_1', 'tier_2', 'tier_3', 'escalating'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS match_players (
   id SERIAL PRIMARY KEY,

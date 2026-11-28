@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddWordDialog } from "@/components/AddWordDialog";
+import { ChangeAvatarDialog } from "@/components/ChangeAvatarDialog";
 import {
   MatchLobbyView,
   type LobbyPreviewState,
@@ -16,7 +17,13 @@ import {
   type StageStatePayload,
 } from "@/game/EventBus";
 import type { AnimalAvatarId } from "@/shared/avatars";
-import type { MatchMode, MatchView, Player } from "@/types/domain";
+import type {
+  DifficultyPlan,
+  DifficultyTier,
+  MatchMode,
+  MatchView,
+  Player,
+} from "@/types/domain";
 
 type ScreenState = "start" | "lobby-single" | "lobby-multi" | "match";
 
@@ -33,9 +40,11 @@ export default function HomePage() {
   const [lobbyPreview, setLobbyPreview] = useState<LobbyPreviewState>({
     name: "",
     avatar: "panda",
+    difficultyPlan: "tier_1",
     roster: [],
   });
   const [addWordOpen, setAddWordOpen] = useState(false);
+  const [changeAvatarOpen, setChangeAvatarOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
 
@@ -92,13 +101,17 @@ export default function HomePage() {
   );
 
   const launchMatch = useCallback(
-    async (mode: MatchMode, playerIds: number[]): Promise<string | null> => {
+    async (
+      mode: MatchMode,
+      playerIds: number[],
+      difficultyPlan?: DifficultyPlan
+    ): Promise<string | null> => {
       setIsBusy(true);
       try {
         const res = await fetch("/api/matches", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode, playerIds }),
+          body: JSON.stringify({ mode, playerIds, difficultyPlan }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -223,12 +236,56 @@ export default function HomePage() {
     }
   }, [activeMatch, syncMatchSnapshot]);
 
-  const handleAdvanceNext = useCallback(async () => {
+  const handleAdvanceNext = useCallback(
+    async (difficultyTier?: DifficultyTier) => {
+      if (!activeMatch) return;
+      setIsBusy(true);
+      try {
+        const res = await fetch(`/api/matches/${activeMatch.id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            difficultyTier ? { difficultyTier } : {}
+          ),
+        });
+        const data = await res.json();
+        if (!res.ok) return;
+
+        setLastAutoHintLetter(null);
+        setActiveMatch(data.match);
+        if (Array.isArray(data.scoreboard)) {
+          setScoreboard(data.scoreboard);
+        }
+
+        if (data.match.status === "completed") {
+          gameAudio.playMatchWinner();
+          setShowTurnHandoff(false);
+          setAnnouncement("Match complete! Check out the final scores!");
+        } else if (data.match.mode === "multiplayer") {
+          gameAudio.playTurnHandoff();
+          setShowTurnHandoff(true);
+          setAnnouncement(`Up next: ${data.match.currentPlayer.name}!`);
+        } else {
+          setShowTurnHandoff(false);
+          setAnnouncement(
+            `Started Round ${data.match.currentRotation} in category ${data.match.activeRound?.category ?? ""}!`
+          );
+        }
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [activeMatch]
+  );
+
+  const handleFinishMatch = useCallback(async () => {
     if (!activeMatch) return;
     setIsBusy(true);
     try {
       const res = await fetch(`/api/matches/${activeMatch.id}`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "finish" }),
       });
       const data = await res.json();
       if (!res.ok) return;
@@ -238,21 +295,9 @@ export default function HomePage() {
       if (Array.isArray(data.scoreboard)) {
         setScoreboard(data.scoreboard);
       }
-
-      if (data.match.status === "completed") {
-        gameAudio.playMatchWinner();
-        setShowTurnHandoff(false);
-        setAnnouncement("Multiplayer Match complete! Check out the winners!");
-      } else if (data.match.mode === "multiplayer") {
-        gameAudio.playTurnHandoff();
-        setShowTurnHandoff(true);
-        setAnnouncement(`Up next: ${data.match.currentPlayer.name}!`);
-      } else {
-        setShowTurnHandoff(false);
-        setAnnouncement(
-          `Started Round ${data.match.currentRotation} in category ${data.match.activeRound?.category ?? ""}!`
-        );
-      }
+      setShowTurnHandoff(false);
+      gameAudio.playMatchWinner();
+      setAnnouncement("Game over! Viewing final scores and Scoreboard.");
     } finally {
       setIsBusy(false);
     }
@@ -280,14 +325,18 @@ export default function HomePage() {
       EventBus.on("reveal-word-requested", () => {
         void handleRevealWord();
       }),
-      EventBus.on("next-round-requested", () => {
-        void handleAdvanceNext();
+      EventBus.on("next-round-requested", ({ difficultyTier }) => {
+        void handleAdvanceNext(difficultyTier);
       }),
-      EventBus.on("play-again-requested", () => {
+      EventBus.on("finish-match-requested", () => {
+        void handleFinishMatch();
+      }),
+      EventBus.on("play-again-requested", ({ difficultyPlan }) => {
         if (activeMatch) {
           void launchMatch(
-            "multiplayer",
-            activeMatch.participants.map((p) => p.playerId)
+            activeMatch.mode,
+            activeMatch.participants.map((p) => p.playerId),
+            difficultyPlan ?? activeMatch.difficultyPlan
           );
         }
       }),
@@ -299,6 +348,7 @@ export default function HomePage() {
   }, [
     activeMatch,
     handleAdvanceNext,
+    handleFinishMatch,
     handleGoHome,
     handleRevealWord,
     handleSubmitLetter,
@@ -362,6 +412,7 @@ export default function HomePage() {
       lobbyMode: screen === "lobby-multi" ? "multiplayer" : "single",
       lobbyPreviewName: lobbyPreview.name,
       lobbyPreviewAvatar: lobbyPreview.avatar,
+      lobbyDifficultyPlan: lobbyPreview.difficultyPlan,
       lobbyRoster: lobbyPreview.roster,
       match: activeMatch,
       round: activeMatch?.activeRound ?? null,
@@ -387,7 +438,17 @@ export default function HomePage() {
       null
     : null;
 
-  const winnerFirstId = activeMatch?.winnerPlayerIds[0] ?? null;
+  const featuredScoreboardPlayerId =
+    activeMatch?.winnerPlayerIds[0] ??
+    activeMatch?.currentPlayer?.playerId ??
+    null;
+
+  const arenaShellClass =
+    sceneMode === "lobby"
+      ? "arena-shell lobby-split"
+      : sceneMode === "winner"
+        ? "arena-shell winner-split"
+        : "arena-shell";
 
   return (
     <>
@@ -399,16 +460,13 @@ export default function HomePage() {
         activeMatch={activeMatch}
         isOnStartScreen={screen === "start"}
         onOpenAddWord={() => setAddWordOpen(true)}
+        onOpenChangeAvatar={() => setChangeAvatarOpen(true)}
         onGoHome={handleGoHome}
       />
 
       <main id="main-content" className="game-arena">
         <div className="container-inner">
-          <div
-            className={
-              sceneMode === "lobby" ? "arena-shell lobby-split" : "arena-shell"
-            }
-          >
+          <div className={arenaShellClass}>
             {/* Child 0: Accessible Lobby Form when in Lobby mode */}
             {sceneMode === "lobby" ? (
               <MatchLobbyView
@@ -418,10 +476,11 @@ export default function HomePage() {
                 isBusy={isBusy}
                 onPreviewChange={setLobbyPreview}
                 onUpsertPlayer={handleUpsertPlayer}
-                onStartMatch={(ids) =>
+                onStartMatch={(ids, plan) =>
                   launchMatch(
                     screen === "lobby-multi" ? "multiplayer" : "single",
-                    ids
+                    ids,
+                    plan
                   )
                 }
               />
@@ -491,14 +550,38 @@ export default function HomePage() {
                   ) : null}
                   {activeMatch.activeRound &&
                   activeMatch.activeRound.status !== "in_progress" ? (
-                    <button
-                      type="button"
-                      className="btn-pill btn-pink"
-                      disabled={isBusy}
-                      onClick={() => void handleAdvanceNext()}
-                    >
-                      {nextActionLabel}
-                    </button>
+                    activeMatch.mode === "single" &&
+                    activeMatch.activeRound.status === "lost" ? (
+                      <button
+                        type="button"
+                        className="btn-pill btn-pink"
+                        disabled={isBusy}
+                        onClick={() => void handleFinishMatch()}
+                      >
+                        See Game Over &amp; Scores
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-pill btn-pink"
+                          disabled={isBusy}
+                          onClick={() => void handleAdvanceNext()}
+                        >
+                          {nextActionLabel}
+                        </button>
+                        {activeMatch.mode === "single" ? (
+                          <button
+                            type="button"
+                            className="btn-pill btn-outline"
+                            disabled={isBusy}
+                            onClick={() => void handleFinishMatch()}
+                          >
+                            Finish &amp; See Scores
+                          </button>
+                        ) : null}
+                      </>
+                    )
                   ) : null}
                 </>
               ) : null}
@@ -511,12 +594,13 @@ export default function HomePage() {
                     disabled={isBusy}
                     onClick={() =>
                       void launchMatch(
-                        "multiplayer",
-                        activeMatch.participants.map((p) => p.playerId)
+                        activeMatch.mode,
+                        activeMatch.participants.map((p) => p.playerId),
+                        activeMatch.difficultyPlan
                       )
                     }
                   >
-                    Play Again (Same Players)
+                    Play Again
                   </button>
                   <button
                     type="button"
@@ -532,7 +616,7 @@ export default function HomePage() {
             {sceneMode === "winner" ? (
               <ScoreboardCard
                 scoreboard={scoreboard}
-                activePlayerId={winnerFirstId}
+                activePlayerId={featuredScoreboardPlayerId}
               />
             ) : null}
           </div>
@@ -545,6 +629,33 @@ export default function HomePage() {
         onClose={() => setAddWordOpen(false)}
         onSubmitWord={handleAddWord}
       />
+
+      {activeMatch?.currentPlayer ? (
+        <ChangeAvatarDialog
+          open={changeAvatarOpen}
+          playerName={activeMatch.currentPlayer.name}
+          currentAvatar={activeMatch.currentPlayer.avatar}
+          careerScore={activeMatch.currentPlayer.careerScore}
+          matchScore={
+            activeMatch.mode === "multiplayer"
+              ? activeMatch.currentPlayer.matchScore
+              : null
+          }
+          onClose={() => setChangeAvatarOpen(false)}
+          onSaveAvatar={async (nextAvatar) => {
+            const { error } = await handleUpsertPlayer(
+              activeMatch.currentPlayer.name,
+              nextAvatar
+            );
+            if (error) return error;
+            await syncMatchSnapshot(activeMatch.id);
+            setAnnouncement(
+              `Switched ${activeMatch.currentPlayer.name}'s Animal Avatar to ${nextAvatar}! All points kept.`
+            );
+            return null;
+          }}
+        />
+      ) : null}
     </>
   );
 }

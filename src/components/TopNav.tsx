@@ -9,6 +9,7 @@ interface TopNavProps {
   activeMatch: MatchView | null;
   isOnStartScreen: boolean;
   onOpenAddWord: () => void;
+  onOpenChangeAvatar: () => void;
   onGoHome: () => void;
 }
 
@@ -16,6 +17,7 @@ export function TopNav({
   activeMatch,
   isOnStartScreen,
   onOpenAddWord,
+  onOpenChangeAvatar,
   onGoHome,
 }: TopNavProps) {
   const [audioState, setAudioState] = useState({
@@ -29,6 +31,12 @@ export function TopNav({
   }, []);
 
   const currentPlayer = activeMatch?.currentPlayer ?? null;
+  const canSwapActiveAvatar = Boolean(
+    activeMatch &&
+      activeMatch.status === "in_progress" &&
+      currentPlayer &&
+      !isOnStartScreen
+  );
 
   return (
     <header className="top-nav-header">
@@ -39,11 +47,8 @@ export function TopNav({
           </span>
           <span>Snowman Hangman</span>
 
-          {activeMatch &&
-          activeMatch.status === "in_progress" &&
-          currentPlayer &&
-          !isOnStartScreen ? (
-            activeMatch.mode === "multiplayer" ? (
+          {canSwapActiveAvatar && currentPlayer ? (
+            activeMatch!.mode === "multiplayer" ? (
               <div
                 style={{
                   display: "inline-flex",
@@ -52,7 +57,7 @@ export function TopNav({
                   gap: "6px",
                 }}
               >
-                {activeMatch.participants.map((p) => (
+                {activeMatch!.participants.map((p) => (
                   <span
                     key={p.playerId}
                     className={`badge-pill ${
@@ -72,7 +77,7 @@ export function TopNav({
                   avatar={currentPlayer.avatar}
                   size={24}
                 />
-                {currentPlayer.name} · Round #{activeMatch.currentRotation} ·{" "}
+                {currentPlayer.name} · Round #{activeMatch!.currentRotation} ·{" "}
                 {currentPlayer.careerScore} pts
               </span>
             )
@@ -80,6 +85,23 @@ export function TopNav({
         </div>
 
         <nav aria-label="Primary" className="nav-actions">
+          {canSwapActiveAvatar && currentPlayer ? (
+            <button
+              type="button"
+              className="btn-pill btn-outline"
+              onClick={() => {
+                gameAudio.playButtonPop();
+                onOpenChangeAvatar();
+              }}
+            >
+              <AnimalAvatarIllustration
+                avatar={currentPlayer.avatar}
+                size={22}
+              />
+              Change Avatar
+            </button>
+          ) : null}
+
           <button
             type="button"
             className="btn-pill btn-outline"

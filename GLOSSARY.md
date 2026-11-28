@@ -9,15 +9,15 @@ A person who plays Hangman, identified by a case-insensitively unique display na
 _Avoid_: User, account, profile
 
 **Animal Avatar**:
-One of the eight selectable Winter Zoo animal characters (`panda`, `penguin`, `tiger`, `otter`, `capybara`, `sloth`, `giraffe`, `elephant`) representing a Player on screen and across turns.
+One of the nine selectable Winter Zoo animal characters (`panda`, `penguin`, `tiger`, `otter`, `capybara`, `sloth`, `giraffe`, `elephant`, `owl`) representing a Player on screen and across turns, swappable anytime without resetting career Score or Match Score.
 _Avoid_: Profile picture, skin, icon
 
 **Match**:
-A complete play session started from the Start Screen—either a Single Player run or a 2-to-6-Player Pass-and-Play competition spanning three escalating difficulty rotations and crowned by Match Score.
+A complete play session started from the Start Screen—either a Single Player run or a 2-to-6-Player Pass-and-Play competition played on a chosen difficulty plan (`Low`, `Medium`, `Hard`, or `Escalating`) and summarized on the Game Over & Scoreboard view.
 _Avoid_: Lobby, tournament, room
 
 **Round**:
-A single secret-Word turn attempted by one active Player before reaching six missed Guesses, belonging to Difficulty Tier 1 (`5–6` letters), Tier 2 (`7–8` letters), or Tier 3 (`9–10` letters).
+A single secret-Word turn attempted by one active Player before reaching six missed Guesses, belonging to Low / Tier 1 (`5–6` letters), Medium / Tier 2 (`7–8` letters), or Hard / Tier 3 (`9–10` letters).
 _Avoid_: Game, puzzle, level
 
 **Word**:
@@ -37,7 +37,7 @@ A single `A–Z` letter submitted during an active Round, recorded as either a h
 _Avoid_: Move, attempt, input
 
 **Auto-Hint**:
-A free helper triggered automatically when a Player makes three missed Guesses in a row (while total misses remain under six and at least two distinct letters are still hidden), revealing all positions of one unguessed letter, advancing the Snowman build, and resetting the miss streak.
+A free helper triggered automatically whenever a Player accumulates three missed Guesses since the start of the Round or since a previous Auto-Hint (without resetting on correct Guesses, while total misses remain under six and at least two distinct letters are still hidden), revealing all positions of one unguessed letter, advancing the Snowman build, and resetting the hint counter to `0`.
 _Avoid_: Cheat, power-up, lifeline
 
 **Snowman**:

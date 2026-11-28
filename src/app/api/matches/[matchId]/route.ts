@@ -23,12 +23,16 @@ export async function GET(
 }
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ matchId: string }> }
 ): Promise<NextResponse> {
   try {
     const { matchId } = await context.params;
-    const result = await advanceMatchTurn(matchId);
+    const body = await request.json().catch(() => ({}));
+    const result = await advanceMatchTurn(matchId, {
+      difficultyTier: body?.difficultyTier,
+      action: body?.action,
+    });
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof ValidationError) {

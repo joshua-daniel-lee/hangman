@@ -147,20 +147,21 @@ export class LobbyScene extends Phaser.Scene {
         this.rosterGroup?.add([pNode, pLabel]);
       });
     } else {
+      const planLabel =
+        payload.lobbyDifficultyPlan === "tier_3"
+          ? "Hard Rounds (9–10 Letters · +30 Bonus)"
+          : payload.lobbyDifficultyPlan === "tier_2"
+            ? "Medium Rounds (7–8 Letters · +15 Bonus)"
+            : "Low Rounds (5–6 Letters) — switchable after any Round!";
       const soloTip = this.add
-        .text(
-          0,
-          -14,
-          "Round 1 starts at 5–6 letters, then escalates to 7–8 and 9–10 letters!",
-          {
-            fontFamily: PHASER_UI_FONT,
-            fontSize: "18px",
-            fontStyle: "600",
-            color: "#2b636b",
-            wordWrap: { width: 540 },
-            align: "center",
-          }
-        )
+        .text(0, -14, `Selected Difficulty: ${planLabel}`, {
+          fontFamily: PHASER_UI_FONT,
+          fontSize: "18px",
+          fontStyle: "700",
+          color: "#006b76",
+          wordWrap: { width: 540 },
+          align: "center",
+        })
         .setOrigin(0.5, 0.5);
       this.rosterGroup.add(soloTip);
     }

@@ -298,6 +298,13 @@ img {
   align-items: center;
 }
 
+.arena-shell.winner-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(380px, 0.92fr);
+  gap: 20px;
+  align-items: start;
+}
+
 /* Widescreen 16:9 Phaser Viewport — Fits MacBook Air (1440x900 / 1470x956) cleanly above the fold */
 .phaser-viewport-card {
   inline-size: min(100%, calc((100dvh - 82px) * 16 / 9));
@@ -310,12 +317,14 @@ img {
   background: #e6f8fa;
 }
 
-.arena-shell.lobby-split .phaser-viewport-card {
+.arena-shell.lobby-split .phaser-viewport-card,
+.arena-shell.winner-split .phaser-viewport-card {
   inline-size: 100%;
 }
 
 @media (max-width: 1040px) {
-  .arena-shell.lobby-split {
+  .arena-shell.lobby-split,
+  .arena-shell.winner-split {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -382,27 +391,35 @@ img {
   margin-inline: auto;
 }
 
-/* Avatar Radio Grid (Enlarged for MacBook Air) */
-.avatar-picker-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-block-top: 8px;
+/* Fieldsets & 3x3 Avatar Choice Cards (card & forms guides: no layout-shifting border-width/padding change) */
+.choice-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 16px;
+  min-inline-size: 0;
 }
 
-@media (max-width: 520px) {
-  .avatar-picker-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.choice-legend {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0;
+  margin-block-end: 8px;
+}
+
+.avatar-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .avatar-option-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px 8px;
-  border-radius: var(--rounded-full);
+  gap: 5px;
+  padding: 9px 8px;
+  border-radius: var(--rounded-lg);
   border: 2px solid var(--hairline);
   background: var(--surface-aqua);
   color: var(--ink);
@@ -412,10 +429,49 @@ img {
   cursor: pointer;
 }
 
+.avatar-option-btn:has(> input:checked),
 .avatar-option-btn[aria-checked="true"] {
   background: var(--brand-pink-soft);
   border-color: var(--brand-pink);
   box-shadow: 0 0 0 2px rgba(255, 77, 141, 0.24);
+}
+
+.avatar-option-btn:has(> input:focus-visible) {
+  outline: 3px solid var(--brand-pink-dark);
+  outline-offset: 2px;
+}
+
+.difficulty-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.difficulty-pill-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: var(--rounded-full);
+  border: 2px solid var(--hairline-strong);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.difficulty-pill-option:has(> input:checked) {
+  background: var(--brand-teal-soft);
+  border-color: var(--brand-teal);
+  color: var(--teal-pressed);
+  box-shadow: 0 0 0 2px rgba(0, 139, 153, 0.22);
+}
+
+.difficulty-pill-option:has(> input:focus-visible) {
+  outline: 3px solid var(--brand-pink-dark);
+  outline-offset: 2px;
 }
 
 /* Forms */
@@ -491,7 +547,7 @@ img {
 .table-wrapper {
   overflow: auto;
   max-inline-size: 100%;
-  max-block-size: min(460px, 75dvh);
+  max-block-size: min(380px, calc(100dvh - 230px));
   container: scoreboard / inline-size;
   border-radius: var(--rounded-lg);
   border: 2px solid var(--hairline);

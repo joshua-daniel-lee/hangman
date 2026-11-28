@@ -1,7 +1,15 @@
 import { isAnimalAvatarId, type AnimalAvatarId } from "@/shared/avatars";
-import { rotationToDifficultyTier } from "@/shared/tiers";
+import {
+  isDifficultyPlan,
+  isDifficultyTier,
+  resolveTierForPlan,
+  rotationToDifficultyTier,
+  tierToDifficultyPlan,
+} from "@/shared/tiers";
 import { ValidationError } from "@/shared/validation";
 import type {
+  DifficultyPlan,
+  DifficultyTier,
   MatchMode,
   MatchParticipantView,
   MatchStatus,
@@ -28,6 +36,7 @@ interface MatchRow {
   id: number;
   mode: MatchMode;
   status: MatchStatus;
+  difficulty_plan: string;
   total_rotations: number;
   current_rotation: number;
   current_turn_index: number;
@@ -53,6 +62,9 @@ function computeWinnerIds(
     return [];
   }
   const topScore = Math.max(...participants.map((p) => p.matchScore));
+  if (topScore <= 0) {
+    return [];
+  }
   return participants
     .filter((p) => p.matchScore === topScore)
     .map((p) => p.playerId);
@@ -81,7 +93,7 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
 
   const pool = getPool();
   const matchRes = await pool.query<MatchRow>(
-    `SELECT id, mode, status, total_rotations, current_rotation,
+    `SELECT id, mode, status, difficulty_plan, total_rotations, current_rotation,
             current_turn_index, created_at, finished_at
      FROM matches
      WHERE id = $1
@@ -94,6 +106,12 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
   }
 
   const matchRow = matchRes.rows[0];
+  const difficultyPlan: DifficultyPlan = isDifficultyPlan(
+    matchRow.difficulty_plan
+  )
+    ? matchRow.difficulty_plan
+    : "escalating";
+
   const partRes = await pool.query<ParticipantRow>(
     `SELECT mp.player_id, p.name, p.avatar, mp.turn_order,
             mp.match_score, mp.rounds_won, p.score AS career_score
@@ -124,12 +142,9 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
     Math.max(0, participants.length - 1)
   );
   const currentPlayer = participants[safeTurnIndex];
-  const difficultyTier = rotationToDifficultyTier(
-    Number(matchRow.current_rotation)
-  );
 
   let activeRound = null;
-  if (matchRow.status === "in_progress" && currentPlayer) {
+  if (currentPlayer) {
     const latestRoundRes = await pool.query<RoundWithWordRow>(
       `SELECT r.id, r.player_id, r.word_id, r.match_id, r.rotation_number,
               r.difficulty_tier, r.status, r.wrong_guesses,
@@ -149,15 +164,20 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
     if (latestRoundRes.rows.length > 0) {
       const guesses = await fetchGuesses(pool, latestRoundRes.rows[0].id);
       activeRound = buildRoundView(latestRoundRes.rows[0], guesses);
-    } else {
+    } else if (matchRow.status === "in_progress") {
       activeRound = await getActiveRoundForPlayer(currentPlayer.playerId);
     }
   }
+
+  const difficultyTier: DifficultyTier =
+    activeRound?.difficultyTier ??
+    resolveTierForPlan(difficultyPlan, Number(matchRow.current_rotation));
 
   return {
     id: matchRow.id,
     mode: matchRow.mode,
     status: matchRow.status,
+    difficultyPlan,
     totalRotations: Number(matchRow.total_rotations),
     currentRotation: Number(matchRow.current_rotation),
     difficultyTier,
@@ -172,6 +192,7 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
 export async function createMatch(input: {
   mode: unknown;
   playerIds: unknown;
+  difficultyPlan?: unknown;
 }): Promise<{ match: MatchView; scoreboard: Player[] }> {
   if (input.mode !== "single" && input.mode !== "multiplayer") {
     throw new ValidationError(
@@ -179,6 +200,17 @@ export async function createMatch(input: {
     );
   }
   const mode: MatchMode = input.mode;
+
+  let difficultyPlan: DifficultyPlan;
+  if (input.difficultyPlan === undefined || input.difficultyPlan === null) {
+    difficultyPlan = mode === "single" ? "tier_1" : "escalating";
+  } else if (isDifficultyPlan(input.difficultyPlan)) {
+    difficultyPlan = input.difficultyPlan;
+  } else {
+    throw new ValidationError(
+      "Difficulty must be 'tier_1' (Low), 'tier_2' (Medium), 'tier_3' (Hard), or 'escalating'."
+    );
+  }
 
   if (!Array.isArray(input.playerIds)) {
     throw new ValidationError("Please select at least one Player.");
@@ -212,6 +244,7 @@ export async function createMatch(input: {
   const pool = getPool();
   const client = await pool.connect();
   let matchId = 0;
+  const openingTier = resolveTierForPlan(difficultyPlan, 1);
 
   try {
     await client.query("BEGIN");
@@ -224,7 +257,6 @@ export async function createMatch(input: {
       throw new ValidationError("One or more selected Players were not found.");
     }
 
-    // Close any prior unfinished Matches so GET /api/matches points to this new Match
     await client.query(
       `UPDATE matches
        SET status = 'completed',
@@ -233,10 +265,12 @@ export async function createMatch(input: {
     );
 
     const insertedMatch = await client.query<{ id: number }>(
-      `INSERT INTO matches (mode, status, total_rotations, current_rotation, current_turn_index)
-       VALUES ($1, 'in_progress', $2, 1, 0)
+      `INSERT INTO matches (
+         mode, status, difficulty_plan, total_rotations, current_rotation, current_turn_index
+       )
+       VALUES ($1, 'in_progress', $2, $3, 1, 0)
        RETURNING id`,
-      [mode, TOTAL_MULTIPLAYER_ROTATIONS]
+      [mode, difficultyPlan, TOTAL_MULTIPLAYER_ROTATIONS]
     );
     matchId = insertedMatch.rows[0].id;
 
@@ -250,11 +284,13 @@ export async function createMatch(input: {
 
     const firstPlayerId = parsedIds[0];
 
-    // In Single Player, resume an existing standalone in_progress Round if one is open!
     let resumedRoundId: number | undefined;
     if (mode === "single") {
-      const existingSoloRound = await client.query<{ id: number }>(
-        `SELECT id
+      const existingSoloRound = await client.query<{
+        id: number;
+        difficulty_tier: number;
+      }>(
+        `SELECT id, difficulty_tier
          FROM rounds
          WHERE player_id = $1
            AND status = 'in_progress'
@@ -263,7 +299,11 @@ export async function createMatch(input: {
          LIMIT 1`,
         [firstPlayerId]
       );
-      if (existingSoloRound.rows.length > 0) {
+      if (
+        existingSoloRound.rows.length > 0 &&
+        (input.difficultyPlan == null ||
+          Number(existingSoloRound.rows[0].difficulty_tier) === openingTier)
+      ) {
         resumedRoundId = existingSoloRound.rows[0].id;
         await client.query(
           `UPDATE rounds
@@ -281,14 +321,14 @@ export async function createMatch(input: {
       const pickedWord = await pickWordForPlayerAndTier(
         client,
         firstPlayerId,
-        1
+        openingTier
       );
       await insertActiveRound(client, {
         playerId: firstPlayerId,
         wordId: pickedWord.id,
         matchId,
         rotationNumber: 1,
-        difficultyTier: 1,
+        difficultyTier: openingTier,
       });
     }
 
@@ -308,7 +348,13 @@ export async function createMatch(input: {
   return { match, scoreboard };
 }
 
-export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
+export async function advanceMatchTurn(
+  rawMatchId: unknown,
+  options?: {
+    difficultyTier?: unknown;
+    action?: unknown;
+  }
+): Promise<{
   match: MatchView;
   scoreboard: Player[];
 }> {
@@ -317,6 +363,27 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
     throw new ValidationError("A valid Match ID is required.");
   }
 
+  let requestedTierOverride: DifficultyTier | undefined;
+  if (options?.difficultyTier !== undefined && options?.difficultyTier !== null) {
+    const numTier = Number(options.difficultyTier);
+    if (!isDifficultyTier(numTier)) {
+      throw new ValidationError(
+        "Difficulty tier override must be 1 (Low), 2 (Medium), or 3 (Hard)."
+      );
+    }
+    requestedTierOverride = numTier;
+  }
+
+  if (
+    options?.action !== undefined &&
+    options?.action !== null &&
+    options?.action !== "advance" &&
+    options?.action !== "finish"
+  ) {
+    throw new ValidationError("Match action must be 'advance' or 'finish'.");
+  }
+  const requestedFinish = options?.action === "finish";
+
   const pool = getPool();
   const client = await pool.connect();
 
@@ -324,7 +391,7 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
     await client.query("BEGIN");
 
     const matchRes = await client.query<MatchRow>(
-      `SELECT id, mode, status, total_rotations, current_rotation,
+      `SELECT id, mode, status, difficulty_plan, total_rotations, current_rotation,
               current_turn_index, created_at, finished_at
        FROM matches
        WHERE id = $1
@@ -366,8 +433,24 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
     );
     if (openCheck.rows.length > 0) {
       throw new ValidationError(
-        "Finish or reveal the current Round before advancing to the next turn!"
+        "Finish or reveal the current Round before advancing!"
       );
+    }
+
+    if (requestedFinish) {
+      await client.query(
+        `UPDATE matches
+         SET status = 'completed',
+             finished_at = NOW()
+         WHERE id = $1`,
+        [matchId]
+      );
+      await client.query("COMMIT");
+      const [match, scoreboard] = await Promise.all([
+        getMatchById(matchId),
+        listScoreboard(),
+      ]);
+      return { match, scoreboard };
     }
 
     let nextTurn = currentTurn + 1;
@@ -397,8 +480,19 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
       nextRotation += 1;
     }
 
+    let nextPlan: DifficultyPlan = isDifficultyPlan(matchRow.difficulty_plan)
+      ? matchRow.difficulty_plan
+      : "escalating";
+
+    let nextTier: DifficultyTier;
+    if (matchRow.mode === "single" && requestedTierOverride) {
+      nextPlan = tierToDifficultyPlan(requestedTierOverride);
+      nextTier = requestedTierOverride;
+    } else {
+      nextTier = resolveTierForPlan(nextPlan, nextRotation);
+    }
+
     const nextPlayerId = partRes.rows[nextTurn].player_id;
-    const nextTier = rotationToDifficultyTier(nextRotation);
 
     await cleanupSupersededRoundsForPlayers(client, [nextPlayerId]);
 
@@ -411,9 +505,10 @@ export async function advanceMatchTurn(rawMatchId: unknown): Promise<{
     await client.query(
       `UPDATE matches
        SET current_rotation = $1,
-           current_turn_index = $2
-       WHERE id = $3`,
-      [nextRotation, nextTurn, matchId]
+           current_turn_index = $2,
+           difficulty_plan = $3
+       WHERE id = $4`,
+      [nextRotation, nextTurn, nextPlan, matchId]
     );
 
     await insertActiveRound(client, {

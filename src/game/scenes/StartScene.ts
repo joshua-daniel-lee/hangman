@@ -99,12 +99,12 @@ export class StartScene extends Phaser.Scene {
       )
       .setOrigin(0.5, 0.5);
 
-    // 8 Custom Winter Zoo Animal Avatars Parade!
-    const spacing = 122;
+    // 9 Custom Winter Zoo Animal Avatars Parade!
+    const spacing = 112;
     const startX = 640 - ((ANIMAL_AVATARS.length - 1) * spacing) / 2;
     ANIMAL_AVATARS.forEach((animal, idx) => {
       const x = startX + idx * spacing;
-      const node = renderPhaserAvatar(this, x, 368, animal.id, 46);
+      const node = renderPhaserAvatar(this, x, 368, animal.id, 42);
       this.add
         .text(x, 428, animal.label, {
           fontFamily: PHASER_UI_FONT,

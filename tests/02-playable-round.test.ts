@@ -129,33 +129,30 @@ describe("v2 02: 3rd-5th grade 3-tier Word Bank, escalating bonuses, & 3-miss Au
     expect(r3Win!.body.player.score).toBe(80 + 115 + 150);
   });
 
-  test("3 consecutive misses triggers a free Auto-Hint (when wrongGuesses < 6), resets on hits, and prioritizes 6th-miss loss", async () => {
+  test("3 wrong guesses triggers a free Auto-Hint even when correct guesses occur in between, while 6th miss still ends Round as lost", async () => {
     await seedWordBank([{ word: "PLANET", category: "Space" }]);
     const { player } = await createPlayer("Maya");
     const { body: started } = await startOrResumeRound(player.id);
     const roundId = started.round.id;
 
-    // 2 misses -> hit 'P' (resets streak!) -> 1 miss: total wrongGuesses = 3, consecutive = 1 -> NO Auto-Hint!
+    // 2 misses ('B', 'C') -> hit 'P' (MUST NOT reset hint miss counter!) -> 3rd miss 'D' triggers Auto-Hint!
     await submitGuess(roundId, "B");
     await submitGuess(roundId, "C");
     const hitRes = await submitGuess(roundId, "P");
-    expect(hitRes.body.round.consecutiveMisses).toBe(0);
-    const missAfterHit = await submitGuess(roundId, "D");
-    expect(missAfterHit.body.round.wrongGuesses).toBe(3);
-    expect(missAfterHit.body.round.consecutiveMisses).toBe(1);
-    expect(missAfterHit.body.autoHintLetter).toBeNull();
+    expect(hitRes.body.round.consecutiveMisses).toBe(2);
+    expect(hitRes.body.autoHintLetter).toBeNull();
 
-    // Now 2 more misses in a row ('F', 'G') -> consecutiveMisses hits 3 at wrongGuesses = 5 (< 6) -> Auto-Hint fires!
-    await submitGuess(roundId, "F");
-    const hintTrigger = await submitGuess(roundId, "G");
-    expect(hintTrigger.body.round.wrongGuesses).toBe(5);
-    expect(hintTrigger.body.round.consecutiveMisses).toBe(0);
-    expect(hintTrigger.body.round.hintsUsed).toBe(1);
-    const hinted = hintTrigger.body.autoHintLetter;
+    const thirdMissHint = await submitGuess(roundId, "D");
+    expect(thirdMissHint.body.round.wrongGuesses).toBe(3);
+    expect(thirdMissHint.body.round.consecutiveMisses).toBe(0);
+    expect(thirdMissHint.body.round.hintsUsed).toBe(1);
+    const hinted = thirdMissHint.body.autoHintLetter;
     expect(["L", "A", "N", "E", "T"]).toContain(hinted);
-    expect(hintTrigger.body.round.maskedLetters).toContain(hinted);
+    expect(thirdMissHint.body.round.maskedLetters).toContain(hinted);
 
-    // 6th miss ends Round as 'lost' without Auto-Hint
+    // Misses 4 ('F'), 5 ('G'), and 6 ('H') reach maxWrongGuesses = 6 -> ends Round as 'lost' without firing a 6th-miss Auto-Hint
+    await submitGuess(roundId, "F");
+    await submitGuess(roundId, "G");
     const lossRes = await submitGuess(roundId, "H");
     expect(lossRes.body.round.status).toBe("lost");
     expect(lossRes.body.autoHintLetter).toBeNull();

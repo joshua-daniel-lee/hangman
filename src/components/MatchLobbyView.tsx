@@ -4,12 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { gameAudio } from "@/game/audio/GameAudioManager";
 import { ANIMAL_AVATARS, type AnimalAvatarId } from "@/shared/avatars";
 import { getPlayerNameError } from "@/shared/validation";
-import type { MatchMode, Player } from "@/types/domain";
+import type { DifficultyPlan, MatchMode, Player } from "@/types/domain";
 import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
 
 export interface LobbyPreviewState {
   name: string;
   avatar: AnimalAvatarId;
+  difficultyPlan: DifficultyPlan;
   roster: Player[];
 }
 
@@ -22,8 +23,30 @@ interface MatchLobbyViewProps {
     name: string,
     avatar?: AnimalAvatarId
   ) => Promise<{ player?: Player; error?: string }>;
-  onStartMatch: (playerIds: number[]) => Promise<string | null>;
+  onStartMatch: (
+    playerIds: number[],
+    difficultyPlan: DifficultyPlan
+  ) => Promise<string | null>;
 }
+
+const SINGLE_DIFFICULTY_OPTIONS: Array<{
+  plan: DifficultyPlan;
+  label: string;
+}> = [
+  { plan: "tier_1", label: "🟢 Low (5–6 Letters)" },
+  { plan: "tier_2", label: "🟡 Med (7–8 · +15 pts)" },
+  { plan: "tier_3", label: "🔥 Hard (9–10 · +30 pts)" },
+];
+
+const MULTI_DIFFICULTY_OPTIONS: Array<{
+  plan: DifficultyPlan;
+  label: string;
+}> = [
+  { plan: "escalating", label: "📈 Escalating (Low → Med → Hard)" },
+  { plan: "tier_1", label: "🟢 All Low (5–6)" },
+  { plan: "tier_2", label: "🟡 All Med (7–8)" },
+  { plan: "tier_3", label: "🔥 All Hard (9–10)" },
+];
 
 export function MatchLobbyView({
   mode,
@@ -37,6 +60,9 @@ export function MatchLobbyView({
   const [selectedAvatar, setSelectedAvatar] =
     useState<AnimalAvatarId>("panda");
   const [avatarTouched, setAvatarTouched] = useState(false);
+  const [difficultyPlan, setDifficultyPlan] = useState<DifficultyPlan>(
+    mode === "single" ? "tier_1" : "escalating"
+  );
   const [roster, setRoster] = useState<Player[]>([]);
   const [errorText, setErrorText] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,21 +71,25 @@ export function MatchLobbyView({
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
-  const avatarGroupLabelId = useId();
+  const avatarRadioName = useId();
+  const difficultyRadioName = useId();
 
   useEffect(() => {
     onPreviewChange({
       name: nameInput,
       avatar: selectedAvatar,
+      difficultyPlan,
       roster,
     });
-  }, [nameInput, selectedAvatar, roster, onPreviewChange]);
+  }, [nameInput, selectedAvatar, difficultyPlan, roster, onPreviewChange]);
 
   const findExistingByName = (raw: string): Player | undefined => {
     const normalized = raw.trim().replace(/\s+/g, " ").toLowerCase();
     if (!normalized) return undefined;
     return existingPlayers.find((p) => p.name.toLowerCase() === normalized);
   };
+
+  const matchedExisting = findExistingByName(nameInput);
 
   const handleNameChange = (value: string) => {
     setNameInput(value);
@@ -72,6 +102,14 @@ export function MatchLobbyView({
     }
   };
 
+  const handleSelectSavedPlayer = (existing: Player) => {
+    gameAudio.playButtonPop();
+    setErrorText(null);
+    setNameInput(existing.name);
+    setSelectedAvatar(existing.avatar);
+    setAvatarTouched(false);
+  };
+
   const handleAddOrPlay = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const localErr = getPlayerNameError(nameInput);
@@ -82,7 +120,6 @@ export function MatchLobbyView({
     }
 
     gameAudio.playButtonPop();
-    const matchedExisting = findExistingByName(nameInput);
     const avatarToSend =
       avatarTouched || !matchedExisting ? selectedAvatar : undefined;
 
@@ -98,7 +135,7 @@ export function MatchLobbyView({
     setAvatarTouched(false);
 
     if (mode === "single") {
-      const startErr = await onStartMatch([player.id]);
+      const startErr = await onStartMatch([player.id], difficultyPlan);
       if (startErr) setErrorText(startErr);
       return;
     }
@@ -122,44 +159,6 @@ export function MatchLobbyView({
     inputRef.current?.focus();
   };
 
-  const handleQuickPick = async (existing: Player) => {
-    gameAudio.playButtonPop();
-
-    let resolvedPlayer = existing;
-    if (avatarTouched && selectedAvatar !== existing.avatar) {
-      const { player, error } = await onUpsertPlayer(
-        existing.name,
-        selectedAvatar
-      );
-      if (error || !player) {
-        setErrorText(error ?? "Could not update Animal Avatar.");
-        return;
-      }
-      resolvedPlayer = player;
-      setAvatarTouched(false);
-    }
-
-    if (mode === "single") {
-      const startErr = await onStartMatch([resolvedPlayer.id]);
-      if (startErr) setErrorText(startErr);
-      return;
-    }
-
-    if (roster.some((p) => p.id === resolvedPlayer.id)) {
-      setRoster((prev) =>
-        prev.map((p) => (p.id === resolvedPlayer.id ? resolvedPlayer : p))
-      );
-      return;
-    }
-    if (roster.length >= 6) {
-      setErrorText("Up to 6 Players can join one Multiplayer Match!");
-      return;
-    }
-
-    setErrorText(null);
-    setRoster((prev) => [...prev, resolvedPlayer]);
-  };
-
   const handleLaunchMultiplayer = async () => {
     if (roster.length < 2) {
       setErrorText("Add at least 2 Players to start a Multiplayer Match!");
@@ -167,13 +166,22 @@ export function MatchLobbyView({
       return;
     }
     gameAudio.playTurnHandoff();
-    const err = await onStartMatch(roster.map((p) => p.id));
+    const err = await onStartMatch(
+      roster.map((p) => p.id),
+      difficultyPlan
+    );
     if (err) setErrorText(err);
   };
 
+  const isSwitchingSavedAvatar = Boolean(
+    matchedExisting && selectedAvatar !== matchedExisting.avatar
+  );
+  const difficultyOptions =
+    mode === "single" ? SINGLE_DIFFICULTY_OPTIONS : MULTI_DIFFICULTY_OPTIONS;
+
   return (
     <section className="stage-card" aria-labelledby={headingId}>
-      <span className="badge-pill badge-teal" style={{ marginBlockEnd: "10px" }}>
+      <span className="badge-pill badge-teal" style={{ marginBlockEnd: "8px" }}>
         {mode === "single"
           ? "Single Player Adventure"
           : "Pass & Play Multiplayer (2–6 Players)"}
@@ -186,13 +194,77 @@ export function MatchLobbyView({
           ? "Who's Playing Today?"
           : "Sign Up Your Players & Animal Avatars!"}
       </h1>
-      <p style={{ margin: "0 0 18px", color: "var(--slate)", fontSize: "14px" }}>
+      <p style={{ margin: "0 0 12px", color: "var(--slate)", fontSize: "14px" }}>
         {mode === "single"
-          ? "Type your name (auto-capitalized!) and pick your Animal Avatar."
-          : "Sign up 2 to 6 Players! Returning Players keep their favorite Animal Avatar unless you pick a new one."}
+          ? "Pick Low, Medium, or Hard, choose your Animal Avatar, and keep 100% of your points whenever you swap!"
+          : "Sign up 2 to 6 Players, choose your Round difficulty, and swap Animal Avatars anytime with points kept!"}
       </p>
 
+      {existingPlayers.length > 0 ? (
+        <div style={{ marginBlockEnd: "14px" }}>
+          <span
+            style={{
+              display: "block",
+              fontSize: "13px",
+              fontWeight: 700,
+              color: "var(--slate)",
+              marginBlockEnd: "6px",
+            }}
+          >
+            Saved Players (tap to load &amp; swap Avatar with points kept!):
+          </span>
+          <ul className="player-chip-list" role="list">
+            {existingPlayers.map((p) => {
+              const isLoaded = matchedExisting?.id === p.id;
+              const inRoster = roster.some((r) => r.id === p.id);
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className="btn-pill btn-outline"
+                    aria-pressed={isLoaded}
+                    disabled={isBusy}
+                    onClick={() => handleSelectSavedPlayer(p)}
+                  >
+                    <AnimalAvatarIllustration avatar={p.avatar} size={24} />
+                    <span>
+                      {p.name} ({p.score} pts){inRoster ? " ✓" : ""}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       <form onSubmit={handleAddOrPlay} noValidate aria-labelledby={headingId}>
+        <fieldset className="choice-fieldset">
+          <legend className="choice-legend">
+            {mode === "single"
+              ? "Pick Starting Round Difficulty:"
+              : "Pick Match Round Difficulty:"}
+          </legend>
+          <div className="difficulty-picker-row">
+            {difficultyOptions.map((opt) => (
+              <label key={opt.plan} className="difficulty-pill-option">
+                <input
+                  type="radio"
+                  name={difficultyRadioName}
+                  value={opt.plan}
+                  checked={difficultyPlan === opt.plan}
+                  className="visually-hidden"
+                  onChange={() => {
+                    gameAudio.playButtonPop();
+                    setDifficultyPlan(opt.plan);
+                  }}
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <div className="form-field">
           <label htmlFor={inputId}>Player Name *</label>
           <span id={hintId} className="field-hint">
@@ -222,6 +294,16 @@ export function MatchLobbyView({
               }
             }}
           />
+          {matchedExisting ? (
+            <div
+              className="badge-pill badge-pink"
+              style={{ alignSelf: "flex-start", marginBlockStart: "4px" }}
+            >
+              ✨ {matchedExisting.name} loaded · {matchedExisting.score} Career
+              Points &amp; {matchedExisting.wins}{" "}
+              {matchedExisting.wins === 1 ? "Win" : "Wins"} kept!
+            </div>
+          ) : null}
           <div
             id={errorId}
             className={`field-error${errorText ? " visible" : ""}`}
@@ -233,40 +315,31 @@ export function MatchLobbyView({
           </div>
         </div>
 
-        <div className="form-field">
-          <span
-            id={avatarGroupLabelId}
-            style={{ fontSize: "14px", fontWeight: 700, color: "var(--ink)" }}
-          >
-            Pick Your Animal Avatar
-          </span>
-          <div
-            role="radiogroup"
-            aria-labelledby={avatarGroupLabelId}
-            className="avatar-picker-grid"
-          >
-            {ANIMAL_AVATARS.map((animal) => {
-              const checked = selectedAvatar === animal.id;
-              return (
-                <button
-                  key={animal.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  className="avatar-option-btn"
-                  onClick={() => {
+        <fieldset className="choice-fieldset">
+          <legend className="choice-legend">
+            Pick Your Animal Avatar (3 × 3 Winter Zoo Crew)
+          </legend>
+          <div className="avatar-picker-grid">
+            {ANIMAL_AVATARS.map((animal) => (
+              <label key={animal.id} className="avatar-option-btn">
+                <input
+                  type="radio"
+                  name={avatarRadioName}
+                  value={animal.id}
+                  checked={selectedAvatar === animal.id}
+                  className="visually-hidden"
+                  onChange={() => {
                     gameAudio.playButtonPop();
                     setSelectedAvatar(animal.id);
                     setAvatarTouched(true);
                   }}
-                >
-                  <AnimalAvatarIllustration avatar={animal.id} size={58} />
-                  <span>{animal.label}</span>
-                </button>
-              );
-            })}
+                />
+                <AnimalAvatarIllustration avatar={animal.id} size={46} />
+                <span>{animal.label}</span>
+              </label>
+            ))}
           </div>
-        </div>
+        </fieldset>
 
         <button
           type="submit"
@@ -280,54 +353,20 @@ export function MatchLobbyView({
           {mode === "single"
             ? isBusy
               ? "Starting..."
-              : "Start Solo Adventure →"
-            : "+ Add Player to Turn Order"}
+              : isSwitchingSavedAvatar
+                ? "Save New Avatar & Start →"
+                : "Start Solo Adventure →"
+            : isSwitchingSavedAvatar
+              ? "Save New Avatar & Add to Turn Order"
+              : "+ Add Player to Turn Order"}
         </button>
       </form>
-
-      {existingPlayers.length > 0 ? (
-        <div style={{ marginBlockStart: "20px" }}>
-          <p
-            style={{
-              fontSize: "13px",
-              fontWeight: 700,
-              color: "var(--slate)",
-              margin: "0 0 8px",
-            }}
-          >
-            {mode === "single"
-              ? "Or tap a saved Player (pick an Animal Avatar above first if you want to switch!):"
-              : "Or tap saved Players to add them to the roster:"}
-          </p>
-          <ul className="player-chip-list" role="list">
-            {existingPlayers.map((p) => {
-              const alreadyAdded = roster.some((r) => r.id === p.id);
-              return (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    className="btn-pill btn-outline"
-                    disabled={isBusy || (alreadyAdded && !avatarTouched)}
-                    onClick={() => void handleQuickPick(p)}
-                  >
-                    <AnimalAvatarIllustration avatar={p.avatar} size={24} />
-                    <span>
-                      {p.name}
-                      {alreadyAdded ? " ✓" : ""}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : null}
 
       {mode === "multiplayer" ? (
         <div
           style={{
-            marginBlockStart: "22px",
-            paddingBlockStart: "18px",
+            marginBlockStart: "18px",
+            paddingBlockStart: "14px",
             borderBlockStart: "2px solid var(--hairline)",
           }}
         >
@@ -382,7 +421,9 @@ export function MatchLobbyView({
                   >
                     <span>#{idx + 1}</span>
                     <AnimalAvatarIllustration avatar={p.avatar} size={28} />
-                    <span>{p.name}</span>
+                    <span>
+                      {p.name} ({p.score} pts)
+                    </span>
                   </span>
                   <button
                     type="button"

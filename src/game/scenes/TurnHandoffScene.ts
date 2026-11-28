@@ -118,7 +118,7 @@ export class TurnHandoffScene extends Phaser.Scene {
       .text(
         0,
         114,
-        `Pass the controls to ${player.name} (${animalMeta.label})! 3 misses in a row = Free Snowman Auto-Hint!`,
+        `Pass the controls to ${player.name} (${animalMeta.label})! Every 3 wrong guesses = Free Auto-Hint!`,
         {
           fontFamily: PHASER_UI_FONT,
           fontSize: "19px",

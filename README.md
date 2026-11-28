@@ -1,6 +1,6 @@
 # Snowman Hangman — Winter Zoo Edition (Phaser 3 + PostgreSQL)
 
-A bright **Light Mode** Lagoon Teal & Strawberry Pink Winter Zoo Hangman game built with **Phaser 3**, **Next.js 15**, and **PostgreSQL**—optimized for **MacBook Air** widescreen viewports (`1280 × 720` 16:9 HD stage) and featuring **Single Player** & **Pass-and-Play Multiplayer**, 8 custom **Winter Zoo Animal Avatars** (`Panda`, `Penguin`, `Tiger`, `Otter`, `Capybara`, `Sloth`, `Giraffe`, `Elephant`), a 6-part **Snowman**, **3-misses-in-a-row Auto-Hints**, prominent **Category** banners, and procedural Web Audio music & sound effects.
+A bright **Light Mode** Lagoon Teal & Strawberry Pink Winter Zoo Hangman game built with **Phaser 3**, **Next.js 15**, and **PostgreSQL**—optimized for **MacBook Air** widescreen viewports (`1280 × 720` 16:9 HD stage) and featuring **Single Player** & **Pass-and-Play Multiplayer**, selectable **Low / Medium / Hard** Rounds, 9 custom **Winter Zoo Animal Avatars** (`Panda`, `Penguin`, `Tiger`, `Otter`, `Capybara`, `Sloth`, `Giraffe`, `Elephant`, `Owl`), a 6-part **Snowman** built by correct Guesses, **3-wrong-guesses Auto-Hints**, prominent **Category** banners, and procedural Web Audio music & sound effects.
 
 ## Quick Start (Docker Desktop + Node.js)
 
