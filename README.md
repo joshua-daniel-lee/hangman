@@ -18,9 +18,17 @@ A bright **Light Mode** Lagoon Teal & Strawberry Pink Winter Zoo Hangman game bu
 ./reset-db.sh  # Confirmation-guarded wipe & re-seed back to the 96 starter 3rd–5th grade Words
 ```
 
+## Verification & Tests
+
+```bash
+npm run typecheck  # TypeScript strict check
+npm run build      # Next.js production build
+npm test           # Vitest + PostgreSQL integration suite (uses hangman_test DB)
+```
+
 ## Winter Zoo Artwork & Pseudocode Companion Docs
 
-- **Custom Artwork (`public/art/`)**: See [`docs/GEMINI-ART-GUIDE.md`](./docs/GEMINI-ART-GUIDE.md) for how `ArtProcessor.ts` automatically removes white JPEG backgrounds via corner flood-fill and slices `public/art/Snowman.jpeg` into 6 seamless ground-up parts alongside `Background.jpeg` and the 8 Animal Avatar portraits.
+- **Custom Artwork (`public/art/`)**: See [`docs/GEMINI-ART-GUIDE.md`](./docs/GEMINI-ART-GUIDE.md) for how `ArtProcessor.ts` automatically removes white JPEG backgrounds via corner flood-fill and slices `public/art/Snowman.jpeg` into 6 seamless ground-up parts alongside `Background.jpeg` and the 9 Animal Avatar portraits.
 - **Kid-Friendly Pseudocode Companions**: Read [`docs/pseudocode/`](./docs/pseudocode/) alongside the code to see plain-English explanations of the game and database rules.
 
 ## Deploying Later to Vercel + Supabase

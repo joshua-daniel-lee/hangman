@@ -51,7 +51,7 @@ export function validateOptionalAvatar(
   }
   if (!isAnimalAvatarId(rawAvatar)) {
     throw new ValidationError(
-      `Please choose one of the 8 Animal Avatars (${ANIMAL_AVATAR_IDS.join(", ")}).`
+      `Please choose one of the ${ANIMAL_AVATAR_IDS.length} Animal Avatars (${ANIMAL_AVATAR_IDS.join(", ")}).`
     );
   }
   return rawAvatar;

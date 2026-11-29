@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Snowman Hangman! | Winter Zoo Word Game",
   description:
-    "Bright Light-Mode Phaser 3 Winter Zoo Hangman adventure with 8 Animal Avatars, a 6-part Snowman, Auto-Hints, Music, and Pass-and-Play Multiplayer.",
+    "Bright Light-Mode Phaser 3 Winter Zoo Hangman adventure with 9 Animal Avatars, selectable Low/Med/Hard Rounds, a 6-part Snowman, Auto-Hints, Music, and Pass-and-Play Multiplayer.",
 };
 
 export default function RootLayout({

@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS players (
 ALTER TABLE players
   ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT 'panda';
 
--- Migrate any legacy avatar constraint & values cleanly to the 8 Winter Zoo Animal Avatars
+-- Migrate any legacy avatar constraint & values cleanly to the 9 Winter Zoo Animal Avatars
 DO $$
 DECLARE
   rec RECORD;
