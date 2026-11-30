@@ -275,6 +275,7 @@ export function MatchLobbyView({
             id={inputId}
             name="playerName"
             type="text"
+            placeholder="e.g., Aella"
             className={`text-input${errorText ? " user-invalid-fallback" : ""}`}
             value={nameInput}
             required

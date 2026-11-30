@@ -2,29 +2,25 @@ import { getPool } from "./pool";
 import { STARTER_WORDS, type SeedWordEntry } from "./starter-words";
 
 export async function seedWordBank(
-  entries: SeedWordEntry[] = STARTER_WORDS
+  entries: readonly SeedWordEntry[] = STARTER_WORDS
 ): Promise<number> {
-  if (entries.length === 0) return 0;
-
   const pool = getPool();
-  const values: Array<string | number> = [];
-  const placeholders = entries.map((entry, index) => {
+
+  for (const entry of entries) {
     const normalizedWord = entry.word.trim().toUpperCase();
     const normalizedCategory = entry.category.trim();
-    const base = index * 3;
-    values.push(normalizedWord, normalizedCategory, normalizedWord.length);
-    return `($${base + 1}, $${base + 2}, $${base + 3})`;
-  });
+    await pool.query(
+      `INSERT INTO words (user_id, word, category, letter_count, added_by_player_id)
+       VALUES (NULL, $1, $2, $3, NULL)
+       ON CONFLICT (word) WHERE user_id IS NULL DO UPDATE
+         SET category = EXCLUDED.category,
+             letter_count = EXCLUDED.letter_count`,
+      [normalizedWord, normalizedCategory, normalizedWord.length]
+    );
+  }
 
-  await pool.query(
-    `INSERT INTO words (word, category, letter_count)
-     VALUES ${placeholders.join(", ")}
-     ON CONFLICT (word) DO NOTHING`,
-    values
+  const countRes = await pool.query<{ count: string }>(
+    "SELECT COUNT(*)::text AS count FROM words WHERE user_id IS NULL"
   );
-
-  const countResult = await pool.query<{ count: string }>(
-    "SELECT COUNT(*)::text AS count FROM words"
-  );
-  return Number(countResult.rows[0]?.count ?? 0);
+  return Number(countRes.rows[0]?.count ?? 0);
 }

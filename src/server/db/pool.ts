@@ -36,9 +36,13 @@ export function getPool(): Pool {
     void global.__hangmanPgPool.end().catch(() => undefined);
   }
 
+  const isServerless = process.env.VERCEL === "1";
+
   const pool = new Pool({
     connectionString,
-    max: 10,
+    max: isServerless ? 3 : 10,
+    idleTimeoutMillis: isServerless ? 10_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
     ssl: requiresTls(connectionString) ? { rejectUnauthorized: false } : false,
   });
 

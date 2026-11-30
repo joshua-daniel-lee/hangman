@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import type { BadgeMeta } from "@/shared/badges";
 import {
   getDifficultyTierMeta,
   rotationToDifficultyTier,
@@ -11,6 +12,8 @@ import type {
   RoundStatus,
   RoundView,
 } from "@/types/domain";
+import { DEFAULT_DEV_HOUSEHOLD_ID } from "./auth";
+import { evaluateRoundWinBadgesInTransaction } from "./badges";
 import { getPool } from "./db/pool";
 import { getPlayerById, listScoreboard } from "./players";
 
@@ -212,6 +215,7 @@ export async function cleanupSupersededRoundsForPlayers(
 export async function insertActiveRound(
   client: PoolClient,
   params: {
+    userId: string;
     playerId: number;
     wordId: number;
     matchId: number | null;
@@ -235,14 +239,15 @@ export async function insertActiveRound(
     finished_at: Date | string | null;
   }>(
     `INSERT INTO rounds (
-       player_id, word_id, match_id, rotation_number, difficulty_tier,
+       user_id, player_id, word_id, match_id, rotation_number, difficulty_tier,
        status, wrong_guesses, consecutive_misses, hints_used, points_earned
      )
-     VALUES ($1, $2, $3, $4, $5, 'in_progress', 0, 0, 0, 0)
+     VALUES ($1, $2, $3, $4, $5, $6, 'in_progress', 0, 0, 0, 0)
      RETURNING id, player_id, word_id, match_id, rotation_number, difficulty_tier,
                status, wrong_guesses, consecutive_misses, hints_used,
                points_earned, started_at, finished_at`,
     [
+      params.userId,
       params.playerId,
       params.wordId,
       params.matchId,
@@ -255,14 +260,17 @@ export async function insertActiveRound(
 }
 
 export async function getActiveRoundForPlayer(
-  playerId: number
+  playerId: number,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
 ): Promise<RoundView | null> {
   const pool = getPool();
   const res = await pool.query<RoundWithWordRow>(
     `${SELECT_ROUND_WITH_WORD_BASE}
-     WHERE r.player_id = $1 AND r.status = 'in_progress'
+     WHERE r.player_id = $1
+       AND r.user_id = $2
+       AND r.status = 'in_progress'
      LIMIT 1`,
-    [playerId]
+    [playerId, userId]
   );
 
   if (res.rows.length === 0) return null;
@@ -273,7 +281,8 @@ export async function getActiveRoundForPlayer(
 export async function pickWordForPlayerAndTier(
   client: PoolClient,
   playerId: number,
-  tier: DifficultyTier
+  tier: DifficultyTier,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
 ): Promise<{
   id: number;
   word: string;
@@ -282,7 +291,7 @@ export async function pickWordForPlayerAndTier(
 }> {
   const { minLen, maxLen } = getTierWordLengthRange(tier);
 
-  // 1. Unplayed Word in target difficulty tier
+  // 1. Unplayed Word in target difficulty tier (shared starter Words + this Household's custom Words)
   let wordRes = await client.query<{
     id: number;
     word: string;
@@ -291,50 +300,55 @@ export async function pickWordForPlayerAndTier(
   }>(
     `SELECT w.id, w.word, w.category, w.letter_count
      FROM words w
-     WHERE w.letter_count BETWEEN $2 AND $3
+     WHERE (w.user_id IS NULL OR w.user_id = $4)
+       AND w.letter_count BETWEEN $2 AND $3
        AND NOT EXISTS (
          SELECT 1 FROM rounds r
          WHERE r.player_id = $1 AND r.word_id = w.id
        )
      ORDER BY RANDOM()
      LIMIT 1`,
-    [playerId, minLen, maxLen]
+    [playerId, minLen, maxLen, userId]
   );
 
-  // 2. Wrap around within target tier so Multiplayer/Tier length rules stay fair!
+  // 2. Wrap around within target tier
   if (wordRes.rows.length === 0) {
     wordRes = await client.query(
       `SELECT id, word, category, letter_count
        FROM words
-       WHERE letter_count BETWEEN $1 AND $2
+       WHERE (user_id IS NULL OR user_id = $3)
+         AND letter_count BETWEEN $1 AND $2
        ORDER BY RANDOM()
        LIMIT 1`,
-      [minLen, maxLen]
+      [minLen, maxLen, userId]
     );
   }
 
-  // 3. Any unplayed Word across the Word Bank (only if the Word Bank has zero words in target tier)
+  // 3. Any unplayed Word across Household-visible Word Bank
   if (wordRes.rows.length === 0) {
     wordRes = await client.query(
       `SELECT w.id, w.word, w.category, w.letter_count
        FROM words w
-       WHERE NOT EXISTS (
-         SELECT 1 FROM rounds r
-         WHERE r.player_id = $1 AND r.word_id = w.id
-       )
+       WHERE (w.user_id IS NULL OR w.user_id = $2)
+         AND NOT EXISTS (
+           SELECT 1 FROM rounds r
+           WHERE r.player_id = $1 AND r.word_id = w.id
+         )
        ORDER BY RANDOM()
        LIMIT 1`,
-      [playerId]
+      [playerId, userId]
     );
   }
 
-  // 4. Final wrap around across entire Word Bank
+  // 4. Final wrap around across Household-visible Word Bank
   if (wordRes.rows.length === 0) {
     wordRes = await client.query(
       `SELECT id, word, category, letter_count
        FROM words
+       WHERE user_id IS NULL OR user_id = $1
        ORDER BY RANDOM()
-       LIMIT 1`
+       LIMIT 1`,
+      [userId]
     );
   }
 
@@ -353,14 +367,15 @@ export async function startOrResumeRound(
     matchId?: number | null;
     rotationNumber?: number;
     difficultyTier?: DifficultyTier;
-  }
+  },
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
 ): Promise<{ round: RoundView; resumed: boolean }> {
   const playerId = Number(rawPlayerId);
   if (!Number.isInteger(playerId) || playerId <= 0) {
     throw new ValidationError("A valid Player is required to start a Round.");
   }
 
-  const player = await getPlayerById(playerId);
+  const player = await getPlayerById(playerId, userId);
   if (!player) {
     throw new ValidationError("Player not found. Please select a Player first.");
   }
@@ -373,9 +388,11 @@ export async function startOrResumeRound(
 
     const activeCheck = await client.query<RoundWithWordRow>(
       `${SELECT_ROUND_WITH_WORD_BASE}
-       WHERE r.player_id = $1 AND r.status = 'in_progress'
+       WHERE r.player_id = $1
+         AND r.user_id = $2
+         AND r.status = 'in_progress'
        LIMIT 1`,
-      [playerId]
+      [playerId, userId]
     );
 
     if (activeCheck.rows.length > 0) {
@@ -394,8 +411,14 @@ export async function startOrResumeRound(
       tier = rotationToDifficultyTier(rotationNumber);
     }
 
-    const pickedWord = await pickWordForPlayerAndTier(client, playerId, tier);
+    const pickedWord = await pickWordForPlayerAndTier(
+      client,
+      playerId,
+      tier,
+      userId
+    );
     const insertedRow = await insertActiveRound(client, {
+      userId,
       playerId,
       wordId: pickedWord.id,
       matchId: options?.matchId ?? null,
@@ -427,11 +450,13 @@ export async function startOrResumeRound(
 
 export async function submitGuess(
   rawRoundId: unknown,
-  rawLetter: unknown
+  rawLetter: unknown,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
 ): Promise<{
   round: RoundView;
   duplicate: boolean;
   autoHintLetter: string | null;
+  newlyUnlockedBadges: BadgeMeta[];
   player: Player;
   scoreboard: Player[];
 }> {
@@ -455,6 +480,7 @@ export async function submitGuess(
   let roundView!: RoundView;
   let duplicate = false;
   let autoHintLetter: string | null = null;
+  let newlyUnlockedBadges: BadgeMeta[] = [];
 
   try {
     await client.query("BEGIN");
@@ -462,8 +488,9 @@ export async function submitGuess(
     const roundRes = await client.query<RoundWithWordRow>(
       `${SELECT_ROUND_WITH_WORD_BASE}
        WHERE r.id = $1
+         AND r.user_id = $2
        FOR UPDATE OF r`,
-      [roundId]
+      [roundId, userId]
     );
 
     if (roundRes.rows.length === 0) {
@@ -502,7 +529,6 @@ export async function submitGuess(
         allGuesses.filter((g) => g.is_correct).map((g) => g.letter)
       );
       const nextWrongGuesses = Number(row.wrong_guesses) + (isCorrect ? 0 : 1);
-      // Correct guesses do NOT reset wrong-guess progress toward the 3-wrong Auto-Hint!
       let nextMissesSinceHint = isCorrect
         ? Number(row.consecutive_misses ?? 0)
         : Number(row.consecutive_misses ?? 0) + 1;
@@ -539,8 +565,8 @@ export async function submitGuess(
            SET score = score + $1,
                wins = wins + 1,
                rounds_played = rounds_played + 1
-           WHERE id = $2`,
-          [pointsEarned, playerId]
+           WHERE id = $2 AND user_id = $3`,
+          [pointsEarned, playerId, userId]
         );
 
         if (row.match_id != null) {
@@ -552,6 +578,15 @@ export async function submitGuess(
             [pointsEarned, row.match_id, playerId]
           );
         }
+
+        newlyUnlockedBadges = await evaluateRoundWinBadgesInTransaction(
+          client,
+          {
+            userId,
+            playerId,
+            roundId,
+          }
+        );
       } else if (nextWrongGuesses >= MAX_WRONG_GUESSES) {
         nextStatus = "lost";
         pointsEarned = 0;
@@ -619,20 +654,24 @@ export async function submitGuess(
   }
 
   const [updatedPlayer, scoreboard] = await Promise.all([
-    getPlayerById(playerId),
-    listScoreboard(),
+    getPlayerById(playerId, userId),
+    listScoreboard(userId),
   ]);
 
   return {
     round: roundView,
     duplicate,
     autoHintLetter,
+    newlyUnlockedBadges,
     player: updatedPlayer!,
     scoreboard,
   };
 }
 
-export async function revealRoundWord(rawRoundId: unknown): Promise<{
+export async function revealRoundWord(
+  rawRoundId: unknown,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
+): Promise<{
   round: RoundView;
   player: Player;
   scoreboard: Player[];
@@ -653,8 +692,9 @@ export async function revealRoundWord(rawRoundId: unknown): Promise<{
     const roundRes = await client.query<RoundWithWordRow>(
       `${SELECT_ROUND_WITH_WORD_BASE}
        WHERE r.id = $1
+         AND r.user_id = $2
        FOR UPDATE OF r`,
-      [roundId]
+      [roundId, userId]
     );
 
     if (roundRes.rows.length === 0) {
@@ -695,8 +735,8 @@ export async function revealRoundWord(rawRoundId: unknown): Promise<{
   }
 
   const [updatedPlayer, scoreboard] = await Promise.all([
-    getPlayerById(playerId),
-    listScoreboard(),
+    getPlayerById(playerId, userId),
+    listScoreboard(userId),
   ]);
 
   return {

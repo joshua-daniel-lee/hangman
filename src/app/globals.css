@@ -31,6 +31,8 @@
   /* Typography */
   --font-sans: "Euclid Circular A", "Plus Jakarta Sans", -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-hand: "Caveat", "Bradley Hand", "Segoe Print", "Comic Sans MS",
+    cursive;
 
   /* Shapes */
   --rounded-md: 12px;
@@ -167,6 +169,67 @@ img {
   font-weight: 700;
   color: var(--ink);
   min-inline-size: 0;
+}
+
+.brand-title-stack {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.05;
+  padding-block-start: 4px;
+}
+
+.brand-title-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--brand-teal);
+}
+
+.brand-title-main {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.brand-crossed-word {
+  position: relative;
+  display: inline-block;
+  margin-inline: 5px 1px;
+  padding-block-start: 6px;
+}
+
+.brand-hang-struck {
+  position: relative;
+  color: var(--muted);
+}
+
+.brand-hang-struck::after {
+  content: "";
+  position: absolute;
+  inset-inline: -3px;
+  inset-block-start: 54%;
+  block-size: 3px;
+  border-radius: 9999px;
+  background: var(--brand-pink);
+  transform: rotate(-8deg);
+}
+
+.brand-snow-hand {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: -8px;
+  transform: translateX(-50%) rotate(-9deg);
+  font-family: var(--font-hand);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--brand-pink);
+  text-shadow: 0 1px 0 #ffffff, 0 -1px 0 #ffffff, 1px 0 0 #ffffff,
+    -1px 0 0 #ffffff;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .nav-actions {
@@ -568,7 +631,7 @@ img {
   font-size: 15px;
   --label-2: "Score";
   --label-3: "Wins";
-  --label-4: "Rounds Played";
+  --label-4: "Badges";
 }
 
 .scoreboard-table caption {
@@ -685,6 +748,10 @@ dialog:modal {
   color: var(--ink);
 }
 
+dialog.dialog-wide:modal {
+  max-inline-size: min(780px, calc(100dvw - 28px));
+}
+
 dialog[open] {
   display: block;
 }
@@ -698,4 +765,106 @@ dialog::backdrop {
 
 .dialog-inner {
   padding: 28px;
+}
+
+/* Accessible Single-Row Tablist (modern-web-guidance `tabs` guide) */
+.ui-tablist {
+  display: flex;
+  overflow-x: auto;
+  gap: 6px;
+  border-block-end: 2px solid var(--hairline);
+  margin-block-end: 16px;
+  scrollbar-width: thin;
+}
+
+.ui-tab {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--slate);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ui-tab[aria-selected="true"] {
+  color: var(--brand-pink-dark);
+}
+
+.ui-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--brand-pink);
+}
+
+.ui-tabpanels-stack {
+  display: grid;
+}
+
+.ui-tabpanels-stack > [role="tabpanel"] {
+  grid-area: 1 / 1;
+}
+
+.password-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.password-input-row .text-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* Trophy Case Badge Grid & Unlock Banner */
+.trophy-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 12px;
+  max-block-size: min(440px, 56dvh);
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.trophy-badge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: var(--rounded-lg);
+  border: 2px solid var(--hairline);
+  background: var(--surface-aqua);
+  text-align: center;
+}
+
+.trophy-badge-card.unlocked {
+  background: var(--canvas);
+  border-color: var(--hairline-strong);
+}
+
+.trophy-badge-card.pinned {
+  background: var(--brand-pink-soft);
+  border-color: var(--brand-pink);
+}
+
+.badge-unlock-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 20px;
+  border-radius: var(--rounded-xl);
+  border: 2.5px solid var(--brand-pink);
+  background: linear-gradient(90deg, #fff0f6 0%, #ffffff 50%, #d9f7fa 100%);
+  box-shadow: var(--shadow-stage);
 }

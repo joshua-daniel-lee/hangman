@@ -22,6 +22,8 @@ const CATEGORY_META: Record<string, { icon: string; badgeFill: number }> = {
   Food: { icon: "🍓", badgeFill: 0xff4d8d },
   School: { icon: "🎒", badgeFill: 0x008b99 },
   Ocean: { icon: "🐬", badgeFill: 0x00b4c5 },
+  Winter: { icon: "⛄", badgeFill: 0x008b99 },
+  Mythology: { icon: "⚡", badgeFill: 0xff4d8d },
 };
 
 interface KeyButtonVisual {

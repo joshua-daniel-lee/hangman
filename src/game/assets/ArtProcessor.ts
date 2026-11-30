@@ -1,27 +1,20 @@
 /**
- * Runtime HTML5 Canvas processor for `/public/art/*.jpeg` illustrations.
+ * Lightweight HTML5 Canvas slicer for the pre-cutout `/art/stage/snowman.webp` asset.
  *
- * 1. Downscales high-res JPEG source artwork cleanly to crisp Retina display dimensions.
- * 2. Runs a 4-corner exterior BFS flood-fill through the pure white JPEG backdrop,
- *    stopping at the closed dark-teal ink outline so interior white snow/fur/bellies
- *    remain 100% opaque while the exterior box becomes crystal-clear transparent.
- * 3. Slices the transparent Snowman into 6 exact non-overlapping anatomical parts
- *    (1: Bottom Snowball, 2: Middle Snowball & Scarf, 3: Smiling Head,
- *     4: Winter Beanie Hat, 5: Left Mitten Arm, 6: Right Mitten Arm)
- *    so parts 1..6 assemble with zero seams or overlap.
+ * Exterior white removal and Retina resizing are pre-computed offline by `npm run art:clean`,
+ * so startup only slices the transparent Snowman into 6 non-overlapping ground-up parts:
+ *   1: Bottom Snowball Base
+ *   2: Middle Snowball & Striped Scarf
+ *   3: Smiling Snowman Head & Carrot Nose
+ *   4: Teal & Pink Pom-Pom Winter Beanie
+ *   5: Left Twig Arm & Aqua Mitten
+ *   6: Right Twig Arm & Aqua Mitten
  */
 
 export const SNOWMAN_CANVAS_WIDTH = 540;
 export const SNOWMAN_CANVAS_HEIGHT = 805;
-export const AVATAR_CANVAS_SIZE = 320;
 
-function isExteriorWhitePixel(r: number, g: number, b: number): boolean {
-  const maxC = Math.max(r, g, b);
-  const minC = Math.min(r, g, b);
-  return r >= 235 && g >= 235 && b >= 235 && maxC - minC <= 20;
-}
-
-export function createTransparentCutoutCanvas(
+export function rasterizePreCutoutCanvas(
   source: CanvasImageSource,
   targetWidth: number,
   targetHeight: number
@@ -36,87 +29,9 @@ export function createTransparentCutoutCanvas(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
-
-  const imgData = ctx.getImageData(0, 0, targetWidth, targetHeight);
-  const data = imgData.data;
-  const total = targetWidth * targetHeight;
-  const visited = new Uint8Array(total);
-  const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-
-  const trySeed = (idx: number) => {
-    if (visited[idx]) return;
-    const p = idx * 4;
-    if (isExteriorWhitePixel(data[p], data[p + 1], data[p + 2])) {
-      visited[idx] = 1;
-      queue[tail++] = idx;
-    }
-  };
-
-  // Seed all 4 border edges of the frame
-  for (let x = 0; x < targetWidth; x++) {
-    trySeed(x);
-    trySeed((targetHeight - 1) * targetWidth + x);
-  }
-  for (let y = 0; y < targetHeight; y++) {
-    trySeed(y * targetWidth);
-    trySeed(y * targetWidth + (targetWidth - 1));
-  }
-
-  while (head < tail) {
-    const curr = queue[head++];
-    const p = curr * 4;
-    data[p + 3] = 0; // Make exterior white pixel transparent
-
-    const cx = curr % targetWidth;
-    const cy = (curr - cx) / targetWidth;
-
-    if (cx > 0) trySeed(curr - 1);
-    if (cx < targetWidth - 1) trySeed(curr + 1);
-    if (cy > 0) trySeed(curr - targetWidth);
-    if (cy < targetHeight - 1) trySeed(curr + targetWidth);
-  }
-
-  // Anti-alias 1px outer JPEG halo right along the exterior boundary
-  for (let y = 1; y < targetHeight - 1; y++) {
-    for (let x = 1; x < targetWidth - 1; x++) {
-      const idx = y * targetWidth + x;
-      if (visited[idx]) continue;
-
-      const touchesExterior =
-        visited[idx - 1] ||
-        visited[idx + 1] ||
-        visited[idx - targetWidth] ||
-        visited[idx + targetWidth];
-
-      if (touchesExterior) {
-        const p = idx * 4;
-        const lum = (data[p] + data[p + 1] + data[p + 2]) / 3;
-        if (lum > 210) {
-          data[p + 3] = Math.max(
-            0,
-            Math.min(255, Math.round(((255 - lum) / 45) * 255))
-          );
-        }
-      }
-    }
-  }
-
-  ctx.putImageData(imgData, 0, 0);
   return canvas;
 }
 
-/**
- * Classifies normalized `(nx, ny)` in `[0..1]` on `Snowman.jpeg` (`1696 × 2528`)
- * into one of the 6 ground-up Snowman parts (`1..6`):
- *   1: Bottom Snowball Base
- *   2: Middle Snowball & Striped Scarf
- *   3: Smiling Snowman Head & Carrot Nose
- *   4: Teal & Pink Pom-Pom Winter Beanie
- *   5: Left Twig Arm & Aqua Mitten
- *   6: Right Twig Arm & Aqua Mitten
- */
 export function classifySnowmanPart(nx: number, ny: number): 1 | 2 | 3 | 4 | 5 | 6 {
   const dx = nx - 0.5;
   const waistSeamNy = 0.664 - 0.92 * dx * dx;

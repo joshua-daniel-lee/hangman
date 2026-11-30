@@ -22,6 +22,10 @@ if [[ -f .env ]]; then
   set +a
 fi
 
+if [[ -z "${NEXT_PUBLIC_SUPABASE_URL:-}" && -z "${DEV_AUTH_BYPASS:-}" ]]; then
+  export DEV_AUTH_BYPASS=true
+fi
+
 if [[ ! -d node_modules ]]; then
   echo "==> Installing npm dependencies..."
   npm install

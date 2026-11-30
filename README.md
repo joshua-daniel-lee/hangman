@@ -1,21 +1,28 @@
-# Snowman Hangman — Winter Zoo Edition (Phaser 3 + PostgreSQL)
+# Aella & Meara Build a Snowman (Phaser 3 + Supabase + Next.js)
 
-A bright **Light Mode** Lagoon Teal & Strawberry Pink Winter Zoo Hangman game built with **Phaser 3**, **Next.js 15**, and **PostgreSQL**—optimized for **MacBook Air** widescreen viewports (`1280 × 720` 16:9 HD stage) and featuring **Single Player** & **Pass-and-Play Multiplayer**, selectable **Low / Medium / Hard** Rounds, 9 custom **Winter Zoo Animal Avatars** (`Panda`, `Penguin`, `Tiger`, `Otter`, `Capybara`, `Sloth`, `Giraffe`, `Elephant`, `Owl`), a 6-part **Snowman** built by correct Guesses, **3-wrong-guesses Auto-Hints**, prominent **Category** banners, and procedural Web Audio music & sound effects.
+A bright **Light Mode** Lagoon Teal & Strawberry Pink word-building game built with **Phaser 3**, **Next.js 15**, **Supabase Auth**, and **PostgreSQL**—optimized for **MacBook Air** widescreen viewports (`1280 × 720` 16:9 HD stage) and featuring:
+- **Aella & Meara Build a ~~Hang~~Snowman!** native handwritten visual pun lockup
+- **Single Player** & **Pass-and-Play Multiplayer** (`2–6` Players per Household)
+- **24 Collectible Game Badges** (*12 Days of Christmas* + *12 Greek Gods*) with a 2-tab **Trophy Case** & **Pinned Showcase Badge**
+- **9 Winter Zoo Animal Avatars** (`Panda`, `Penguin`, `Tiger`, `Otter`, `Capybara`, `Sloth`, `Giraffe`, `Elephant`, `Owl`)
+- **8 Starter Word Categories** (`Animals`, `Space`, `Nature`, `Food`, `School`, `Ocean`, `Winter`, `Mythology` — 128 curated 3rd–5th grade Words) + kid-safe private Household `+ Add Word`
+- **Supabase Household Auth** (Email/Password, Magic Link, & 1-Click Anonymous **Play as Guest** with in-place **Save Guest Progress** upgrade) + PostgreSQL **Row Level Security**
 
-## Quick Start (Docker Desktop + Node.js)
+## Quick Start Locally (Docker Desktop + Node.js)
 
 ```bash
 ./start.sh
 ```
 
 - **Play the Game**: `http://localhost:8080`
-- **Behind-the-Scenes Database GUI (`pgweb`)**: `http://localhost:8081` (auto-falls back to `:8082` if `:8081` is already bound on your Mac)
+- **Behind-the-Scenes Database GUI (`pgweb`)**: `http://localhost:8081`
 
-### Stopping & Resetting
+### Stopping, Resetting, & Cleaning Art
 
 ```bash
-./stop.sh      # Stops cleanly WITHOUT deleting saved Players, Avatars, Scores, or Words
-./reset-db.sh  # Confirmation-guarded wipe & re-seed back to the 96 starter 3rd–5th grade Words
+./stop.sh          # Stops cleanly WITHOUT deleting saved Players, Scores, Badges, or Words
+./reset-db.sh      # Confirmation-guarded wipe & re-seed back to the 128 starter Words
+npm run art:clean  # Slices & converts stage, avatar, and 4x3 badge sheets to transparent WebPs
 ```
 
 ## Verification & Tests
@@ -26,12 +33,6 @@ npm run build      # Next.js production build
 npm test           # Vitest + PostgreSQL integration suite (uses hangman_test DB)
 ```
 
-## Winter Zoo Artwork & Pseudocode Companion Docs
+## Deploying to Supabase + Vercel
 
-- **Custom Artwork (`public/art/`)**: See [`docs/GEMINI-ART-GUIDE.md`](./docs/GEMINI-ART-GUIDE.md) for how `ArtProcessor.ts` automatically removes white JPEG backgrounds via corner flood-fill and slices `public/art/Snowman.jpeg` into 6 seamless ground-up parts alongside `Background.jpeg` and the 9 Animal Avatar portraits.
-- **Kid-Friendly Pseudocode Companions**: Read [`docs/pseudocode/`](./docs/pseudocode/) alongside the code to see plain-English explanations of the game and database rules.
-
-## Deploying Later to Vercel + Supabase
-
-1. Run [`src/server/db/schema.sql`](./src/server/db/schema.sql) and [`src/server/db/seed.sql`](./src/server/db/seed.sql) in the Supabase SQL Editor.
-2. Deploy to Vercel with `DATABASE_URL` set to your Supabase PostgreSQL URI.
+See [`docs/SUPABASE-VERCEL-SETUP.md`](./docs/SUPABASE-VERCEL-SETUP.md) for the step-by-step guide to running [`supabase/migrations/`](./supabase/migrations/), enabling Email + Anonymous Guest Sign-Ins in Supabase Auth, and setting `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY` on Vercel.

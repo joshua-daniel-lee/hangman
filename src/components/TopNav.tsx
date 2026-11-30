@@ -2,22 +2,34 @@
 
 import { useEffect, useState } from "react";
 import { gameAudio } from "@/game/audio/GameAudioManager";
+import type { HouseholdSessionUser } from "@/server/auth";
 import type { MatchView } from "@/types/domain";
 import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
+import { BadgeMedallion } from "./BadgeMedallion";
 
 interface TopNavProps {
   activeMatch: MatchView | null;
   isOnStartScreen: boolean;
+  authUser: HouseholdSessionUser | null;
+  onOpenBadges: () => void;
   onOpenAddWord: () => void;
   onOpenChangeAvatar: () => void;
+  onOpenSignIn: () => void;
+  onOpenUpgradeGuest: () => void;
+  onSignOut: () => void;
   onGoHome: () => void;
 }
 
 export function TopNav({
   activeMatch,
   isOnStartScreen,
+  authUser,
+  onOpenBadges,
   onOpenAddWord,
   onOpenChangeAvatar,
+  onOpenSignIn,
+  onOpenUpgradeGuest,
+  onSignOut,
   onGoHome,
 }: TopNavProps) {
   const [audioState, setAudioState] = useState({
@@ -42,10 +54,23 @@ export function TopNav({
     <header className="top-nav-header">
       <div className="container-inner top-nav-bar">
         <div className="brand-lockup">
-          <span aria-hidden="true" style={{ fontSize: "22px" }}>
+          <span aria-hidden="true" style={{ fontSize: "24px" }}>
             ⛄
           </span>
-          <span>Snowman Hangman</span>
+          <span className="visually-hidden">
+            Aella &amp; Meara Build a Snowman
+          </span>
+          <span className="brand-title-stack" aria-hidden="true">
+            <span className="brand-title-eyebrow">Aella &amp; Meara</span>
+            <span className="brand-title-main">
+              <span>Build a</span>
+              <span className="brand-crossed-word">
+                <span className="brand-snow-hand">Snow</span>
+                <span className="brand-hang-struck">Hang</span>
+              </span>
+              <span>man</span>
+            </span>
+          </span>
 
           {canSwapActiveAvatar && currentPlayer ? (
             activeMatch!.mode === "multiplayer" ? (
@@ -67,6 +92,13 @@ export function TopNav({
                     }`}
                   >
                     <AnimalAvatarIllustration avatar={p.avatar} size={22} />
+                    {p.pinnedBadgeId ? (
+                      <BadgeMedallion
+                        badgeId={p.pinnedBadgeId}
+                        size={20}
+                        decorative
+                      />
+                    ) : null}
                     {p.name}: {p.matchScore} pts
                   </span>
                 ))}
@@ -77,6 +109,13 @@ export function TopNav({
                   avatar={currentPlayer.avatar}
                   size={24}
                 />
+                {currentPlayer.pinnedBadgeId ? (
+                  <BadgeMedallion
+                    badgeId={currentPlayer.pinnedBadgeId}
+                    size={22}
+                    decorative
+                  />
+                ) : null}
                 {currentPlayer.name} · Round #{activeMatch!.currentRotation} ·{" "}
                 {currentPlayer.careerScore} pts
               </span>
@@ -139,11 +178,57 @@ export function TopNav({
             className="btn-pill btn-outline"
             onClick={() => {
               gameAudio.playButtonPop();
+              onOpenBadges();
+            }}
+          >
+            🏅 Badges
+          </button>
+
+          <button
+            type="button"
+            className="btn-pill btn-outline"
+            onClick={() => {
+              gameAudio.playButtonPop();
               onOpenAddWord();
             }}
           >
             + Add Word
           </button>
+
+          {!authUser ? (
+            <button
+              type="button"
+              className="btn-pill btn-teal"
+              onClick={() => {
+                gameAudio.playButtonPop();
+                onOpenSignIn();
+              }}
+            >
+              Sign In
+            </button>
+          ) : authUser.isAnonymous ? (
+            <button
+              type="button"
+              className="btn-pill btn-pink"
+              onClick={() => {
+                gameAudio.playButtonPop();
+                onOpenUpgradeGuest();
+              }}
+            >
+              ✨ Guest Mode · Save Progress
+            </button>
+          ) : !authUser.isDevBypass ? (
+            <button
+              type="button"
+              className="btn-pill btn-outline"
+              onClick={() => {
+                gameAudio.playButtonPop();
+                onSignOut();
+              }}
+            >
+              Sign Out
+            </button>
+          ) : null}
 
           {!isOnStartScreen ? (
             <button

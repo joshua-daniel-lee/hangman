@@ -1,4 +1,5 @@
 import { isAnimalAvatarId, type AnimalAvatarId } from "@/shared/avatars";
+import { isBadgeId, type BadgeId, type BadgeMeta } from "@/shared/badges";
 import {
   isDifficultyPlan,
   isDifficultyTier,
@@ -16,6 +17,8 @@ import type {
   MatchView,
   Player,
 } from "@/types/domain";
+import { DEFAULT_DEV_HOUSEHOLD_ID } from "./auth";
+import { evaluateMultiplayerWinnerBadgesInTransaction } from "./badges";
 import { getPool } from "./db/pool";
 import { listScoreboard } from "./players";
 import {
@@ -48,6 +51,8 @@ interface ParticipantRow {
   player_id: number;
   name: string;
   avatar: string;
+  pinned_badge_id: string | null;
+  badge_count: number;
   turn_order: number;
   match_score: number;
   rounds_won: number;
@@ -70,22 +75,28 @@ function computeWinnerIds(
     .map((p) => p.playerId);
 }
 
-export async function getLatestActiveMatch(): Promise<MatchView | null> {
+export async function getLatestActiveMatch(
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
+): Promise<MatchView | null> {
   const pool = getPool();
   const latest = await pool.query<{ id: number }>(
     `SELECT id
      FROM matches
-     WHERE status = 'in_progress'
+     WHERE user_id = $1 AND status = 'in_progress'
      ORDER BY id DESC
-     LIMIT 1`
+     LIMIT 1`,
+    [userId]
   );
   if (latest.rows.length === 0) {
     return null;
   }
-  return getMatchById(latest.rows[0].id);
+  return getMatchById(latest.rows[0].id, userId);
 }
 
-export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
+export async function getMatchById(
+  rawMatchId: unknown,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
+): Promise<MatchView> {
   const matchId = Number(rawMatchId);
   if (!Number.isInteger(matchId) || matchId <= 0) {
     throw new ValidationError("A valid Match ID is required.");
@@ -96,9 +107,9 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
     `SELECT id, mode, status, difficulty_plan, total_rotations, current_rotation,
             current_turn_index, created_at, finished_at
      FROM matches
-     WHERE id = $1
+     WHERE id = $1 AND user_id = $2
      LIMIT 1`,
-    [matchId]
+    [matchId, userId]
   );
 
   if (matchRes.rows.length === 0) {
@@ -113,8 +124,9 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
     : "escalating";
 
   const partRes = await pool.query<ParticipantRow>(
-    `SELECT mp.player_id, p.name, p.avatar, mp.turn_order,
-            mp.match_score, mp.rounds_won, p.score AS career_score
+    `SELECT mp.player_id, p.name, p.avatar, p.pinned_badge_id,
+            (SELECT COUNT(*)::int FROM player_badges pb WHERE pb.player_id = p.id) AS badge_count,
+            mp.turn_order, mp.match_score, mp.rounds_won, p.score AS career_score
      FROM match_players mp
      JOIN players p ON p.id = mp.player_id
      WHERE mp.match_id = $1
@@ -126,10 +138,15 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
     const avatar: AnimalAvatarId = isAnimalAvatarId(r.avatar)
       ? r.avatar
       : "panda";
+    const pinnedBadgeId: BadgeId | null = isBadgeId(r.pinned_badge_id)
+      ? r.pinned_badge_id
+      : null;
     return {
       playerId: r.player_id,
       name: r.name,
       avatar,
+      pinnedBadgeId,
+      badgeCount: Number(r.badge_count ?? 0),
       turnOrder: Number(r.turn_order),
       matchScore: Number(r.match_score),
       roundsWon: Number(r.rounds_won),
@@ -154,18 +171,19 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
        FROM rounds r
        JOIN words w ON w.id = r.word_id
        WHERE r.match_id = $1
+         AND r.user_id = $4
          AND r.player_id = $2
          AND r.rotation_number = $3
        ORDER BY r.id DESC
        LIMIT 1`,
-      [matchId, currentPlayer.playerId, matchRow.current_rotation]
+      [matchId, currentPlayer.playerId, matchRow.current_rotation, userId]
     );
 
     if (latestRoundRes.rows.length > 0) {
       const guesses = await fetchGuesses(pool, latestRoundRes.rows[0].id);
       activeRound = buildRoundView(latestRoundRes.rows[0], guesses);
     } else if (matchRow.status === "in_progress") {
-      activeRound = await getActiveRoundForPlayer(currentPlayer.playerId);
+      activeRound = await getActiveRoundForPlayer(currentPlayer.playerId, userId);
     }
   }
 
@@ -189,11 +207,14 @@ export async function getMatchById(rawMatchId: unknown): Promise<MatchView> {
   };
 }
 
-export async function createMatch(input: {
-  mode: unknown;
-  playerIds: unknown;
-  difficultyPlan?: unknown;
-}): Promise<{ match: MatchView; scoreboard: Player[] }> {
+export async function createMatch(
+  input: {
+    mode: unknown;
+    playerIds: unknown;
+    difficultyPlan?: unknown;
+  },
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
+): Promise<{ match: MatchView; scoreboard: Player[] }> {
   if (input.mode !== "single" && input.mode !== "multiplayer") {
     throw new ValidationError(
       "Match mode must be either 'single' or 'multiplayer'."
@@ -250,8 +271,8 @@ export async function createMatch(input: {
     await client.query("BEGIN");
 
     const checkPlayers = await client.query<{ id: number }>(
-      `SELECT id FROM players WHERE id = ANY($1::int[])`,
-      [parsedIds]
+      `SELECT id FROM players WHERE id = ANY($1::int[]) AND user_id = $2`,
+      [parsedIds, userId]
     );
     if (checkPlayers.rows.length !== parsedIds.length) {
       throw new ValidationError("One or more selected Players were not found.");
@@ -261,16 +282,17 @@ export async function createMatch(input: {
       `UPDATE matches
        SET status = 'completed',
            finished_at = NOW()
-       WHERE status = 'in_progress'`
+       WHERE user_id = $1 AND status = 'in_progress'`,
+      [userId]
     );
 
     const insertedMatch = await client.query<{ id: number }>(
       `INSERT INTO matches (
-         mode, status, difficulty_plan, total_rotations, current_rotation, current_turn_index
+         user_id, mode, status, difficulty_plan, total_rotations, current_rotation, current_turn_index
        )
-       VALUES ($1, 'in_progress', $2, $3, 1, 0)
+       VALUES ($1, $2, 'in_progress', $3, $4, 1, 0)
        RETURNING id`,
-      [mode, difficultyPlan, TOTAL_MULTIPLAYER_ROTATIONS]
+      [userId, mode, difficultyPlan, TOTAL_MULTIPLAYER_ROTATIONS]
     );
     matchId = insertedMatch.rows[0].id;
 
@@ -293,11 +315,12 @@ export async function createMatch(input: {
         `SELECT id, difficulty_tier
          FROM rounds
          WHERE player_id = $1
+           AND user_id = $2
            AND status = 'in_progress'
            AND match_id IS NULL
          ORDER BY id DESC
          LIMIT 1`,
-        [firstPlayerId]
+        [firstPlayerId, userId]
       );
       if (
         existingSoloRound.rows.length > 0 &&
@@ -321,9 +344,11 @@ export async function createMatch(input: {
       const pickedWord = await pickWordForPlayerAndTier(
         client,
         firstPlayerId,
-        openingTier
+        openingTier,
+        userId
       );
       await insertActiveRound(client, {
+        userId,
         playerId: firstPlayerId,
         wordId: pickedWord.id,
         matchId,
@@ -341,16 +366,21 @@ export async function createMatch(input: {
   }
 
   const [match, scoreboard] = await Promise.all([
-    getMatchById(matchId),
-    listScoreboard(),
+    getMatchById(matchId, userId),
+    listScoreboard(userId),
   ]);
 
   return { match, scoreboard };
 }
 
-export async function finishMatch(rawMatchId: unknown): Promise<{
+export async function finishMatch(
+  rawMatchId: unknown,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
+): Promise<{
   match: MatchView;
   scoreboard: Player[];
+  newlyUnlockedBadges: BadgeMeta[];
+  unlockedWinnerPlayerIds: number[];
 }> {
   const matchId = Number(rawMatchId);
   if (!Number.isInteger(matchId) || matchId <= 0) {
@@ -359,6 +389,8 @@ export async function finishMatch(rawMatchId: unknown): Promise<{
 
   const pool = getPool();
   const client = await pool.connect();
+  let newlyUnlockedBadges: BadgeMeta[] = [];
+  let unlockedWinnerPlayerIds: number[] = [];
 
   try {
     await client.query("BEGIN");
@@ -367,9 +399,9 @@ export async function finishMatch(rawMatchId: unknown): Promise<{
       `SELECT id, mode, status, difficulty_plan, total_rotations, current_rotation,
               current_turn_index, created_at, finished_at
        FROM matches
-       WHERE id = $1
+       WHERE id = $1 AND user_id = $2
        FOR UPDATE`,
-      [matchId]
+      [matchId, userId]
     );
     if (matchRes.rows.length === 0) {
       throw new ValidationError("Match not found.");
@@ -379,9 +411,9 @@ export async function finishMatch(rawMatchId: unknown): Promise<{
     if (matchRow.status !== "completed") {
       const openCheck = await client.query<{ id: number }>(
         `SELECT id FROM rounds
-         WHERE match_id = $1 AND status = 'in_progress'
+         WHERE match_id = $1 AND user_id = $2 AND status = 'in_progress'
          LIMIT 1`,
-        [matchId]
+        [matchId, userId]
       );
       if (openCheck.rows.length > 0) {
         throw new ValidationError(
@@ -393,9 +425,18 @@ export async function finishMatch(rawMatchId: unknown): Promise<{
         `UPDATE matches
          SET status = 'completed',
              finished_at = NOW()
-         WHERE id = $1`,
-        [matchId]
+         WHERE id = $1 AND user_id = $2`,
+        [matchId, userId]
       );
+
+      if (matchRow.mode === "multiplayer") {
+        const awardResult = await evaluateMultiplayerWinnerBadgesInTransaction(
+          client,
+          { userId, matchId }
+        );
+        newlyUnlockedBadges = awardResult.newlyUnlockedBadges;
+        unlockedWinnerPlayerIds = awardResult.unlockedWinnerPlayerIds;
+      }
     }
 
     await client.query("COMMIT");
@@ -407,21 +448,24 @@ export async function finishMatch(rawMatchId: unknown): Promise<{
   }
 
   const [match, scoreboard] = await Promise.all([
-    getMatchById(matchId),
-    listScoreboard(),
+    getMatchById(matchId, userId),
+    listScoreboard(userId),
   ]);
 
-  return { match, scoreboard };
+  return { match, scoreboard, newlyUnlockedBadges, unlockedWinnerPlayerIds };
 }
 
 export async function advanceMatchTurn(
   rawMatchId: unknown,
   options?: {
     difficultyTier?: unknown;
-  }
+  },
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
 ): Promise<{
   match: MatchView;
   scoreboard: Player[];
+  newlyUnlockedBadges: BadgeMeta[];
+  unlockedWinnerPlayerIds: number[];
 }> {
   const matchId = Number(rawMatchId);
   if (!Number.isInteger(matchId) || matchId <= 0) {
@@ -449,9 +493,9 @@ export async function advanceMatchTurn(
       `SELECT id, mode, status, difficulty_plan, total_rotations, current_rotation,
               current_turn_index, created_at, finished_at
        FROM matches
-       WHERE id = $1
+       WHERE id = $1 AND user_id = $2
        FOR UPDATE`,
-      [matchId]
+      [matchId, userId]
     );
 
     if (matchRes.rows.length === 0) {
@@ -462,10 +506,15 @@ export async function advanceMatchTurn(
     if (matchRow.status === "completed") {
       await client.query("COMMIT");
       const [match, scoreboard] = await Promise.all([
-        getMatchById(matchId),
-        listScoreboard(),
+        getMatchById(matchId, userId),
+        listScoreboard(userId),
       ]);
-      return { match, scoreboard };
+      return {
+        match,
+        scoreboard,
+        newlyUnlockedBadges: [],
+        unlockedWinnerPlayerIds: [],
+      };
     }
 
     const partRes = await client.query<{ player_id: number; turn_order: number }>(
@@ -504,15 +553,25 @@ export async function advanceMatchTurn(
           `UPDATE matches
            SET status = 'completed',
                finished_at = NOW()
-           WHERE id = $1`,
-          [matchId]
+           WHERE id = $1 AND user_id = $2`,
+          [matchId, userId]
         );
+        const { newlyUnlockedBadges, unlockedWinnerPlayerIds } =
+          await evaluateMultiplayerWinnerBadgesInTransaction(client, {
+            userId,
+            matchId,
+          });
         await client.query("COMMIT");
         const [match, scoreboard] = await Promise.all([
-          getMatchById(matchId),
-          listScoreboard(),
+          getMatchById(matchId, userId),
+          listScoreboard(userId),
         ]);
-        return { match, scoreboard };
+        return {
+          match,
+          scoreboard,
+          newlyUnlockedBadges,
+          unlockedWinnerPlayerIds,
+        };
       }
 
       nextTurn = 0;
@@ -538,7 +597,8 @@ export async function advanceMatchTurn(
     const pickedWord = await pickWordForPlayerAndTier(
       client,
       nextPlayerId,
-      nextTier
+      nextTier,
+      userId
     );
 
     await client.query(
@@ -546,11 +606,12 @@ export async function advanceMatchTurn(
        SET current_rotation = $1,
            current_turn_index = $2,
            difficulty_plan = $3
-       WHERE id = $4`,
-      [nextRotation, nextTurn, nextPlan, matchId]
+       WHERE id = $4 AND user_id = $5`,
+      [nextRotation, nextTurn, nextPlan, matchId, userId]
     );
 
     await insertActiveRound(client, {
+      userId,
       playerId: nextPlayerId,
       wordId: pickedWord.id,
       matchId,
@@ -567,9 +628,14 @@ export async function advanceMatchTurn(
   }
 
   const [match, scoreboard] = await Promise.all([
-    getMatchById(matchId),
-    listScoreboard(),
+    getMatchById(matchId, userId),
+    listScoreboard(userId),
   ]);
 
-  return { match, scoreboard };
+  return {
+    match,
+    scoreboard,
+    newlyUnlockedBadges: [],
+    unlockedWinnerPlayerIds: [],
+  };
 }

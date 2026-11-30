@@ -43,6 +43,7 @@ The system retains **Euclid Circular A** (backed by **Plus Jakarta Sans**) as it
 
 ### Font Family
 - **Primary Game & UI Sans**: `'Euclid Circular A', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`
+- **Handwritten Title Pun Accent**: `'Caveat', 'Bradley Hand', 'Segoe Print', cursive` (used strictly for the tilted handwritten `"Snow"` written above crossed-out `"Hang"` in the **Aella & Meara Build a Snowman** brand lockup)
 
 ### Hierarchy
 

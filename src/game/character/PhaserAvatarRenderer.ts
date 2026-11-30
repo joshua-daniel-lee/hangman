@@ -1,10 +1,14 @@
 import * as Phaser from "phaser";
 import { getAnimalAvatarMeta, type AnimalAvatarId } from "@/shared/avatars";
+import { getBadgeMeta, type BadgeId } from "@/shared/badges";
 import type { DifficultyTier } from "@/types/domain";
 import { gameAudio } from "../audio/GameAudioManager";
 
 export const PHASER_UI_FONT =
   '"Euclid Circular A", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+export const PHASER_HAND_FONT =
+  '"Caveat", "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive';
 
 export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;
@@ -66,6 +70,40 @@ export function renderPhaserAvatar(
     })
     .setOrigin(0.5, 0.5);
   container.add(fallback);
+  return container;
+}
+
+export function renderPhaserBadge(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  badgeId: BadgeId,
+  size: number
+): Phaser.GameObjects.Container {
+  const meta = getBadgeMeta(badgeId);
+  const container = scene.add.container(x, y);
+  const texKey = `badge-${badgeId}`;
+
+  if (scene.textures.exists(texKey)) {
+    const img = scene.add.image(0, 0, texKey).setDisplaySize(size, size);
+    container.add(img);
+    return container;
+  }
+
+  const card = scene.add.graphics();
+  card.fillStyle(0xffffff, 1);
+  card.lineStyle(2.5, hexToNumber(meta.accentHex), 1);
+  card.fillRoundedRect(-size / 2, -size / 2, size, size, size * 0.24);
+  card.strokeRoundedRect(-size / 2, -size / 2, size, size, size * 0.24);
+  const sym = scene.add
+    .text(0, 0, meta.fallbackSymbol, {
+      fontFamily: PHASER_UI_FONT,
+      fontSize: `${Math.round(size * 0.45)}px`,
+      fontStyle: "700",
+      color: "#003b44",
+    })
+    .setOrigin(0.5, 0.5);
+  container.add([card, sym]);
   return container;
 }
 

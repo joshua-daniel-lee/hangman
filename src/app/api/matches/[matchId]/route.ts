@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AuthRequiredError, requireHouseholdId } from "@/server/auth";
 import {
   advanceMatchTurn,
   finishMatch,
@@ -7,14 +8,18 @@ import {
 import { ValidationError } from "@/server/players";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ matchId: string }> }
 ): Promise<NextResponse> {
   try {
+    const userId = await requireHouseholdId(request);
     const { matchId } = await context.params;
-    const match = await getMatchById(matchId);
+    const match = await getMatchById(matchId, userId);
     return NextResponse.json({ match });
   } catch (err) {
+    if (err instanceof AuthRequiredError) {
+      return NextResponse.json({ error: err.message }, { status: 401 });
+    }
     if (err instanceof ValidationError) {
       return NextResponse.json({ error: err.message }, { status: 404 });
     }
@@ -31,6 +36,7 @@ export async function POST(
   context: { params: Promise<{ matchId: string }> }
 ): Promise<NextResponse> {
   try {
+    const userId = await requireHouseholdId(request);
     const { matchId } = await context.params;
     const body = await request.json().catch(() => ({}));
     const action = body?.action;
@@ -49,12 +55,19 @@ export async function POST(
 
     const result =
       action === "finish"
-        ? await finishMatch(matchId)
-        : await advanceMatchTurn(matchId, {
-            difficultyTier: body?.difficultyTier,
-          });
+        ? await finishMatch(matchId, userId)
+        : await advanceMatchTurn(
+            matchId,
+            {
+              difficultyTier: body?.difficultyTier,
+            },
+            userId
+          );
     return NextResponse.json(result);
   } catch (err) {
+    if (err instanceof AuthRequiredError) {
+      return NextResponse.json({ error: err.message }, { status: 401 });
+    }
     if (err instanceof ValidationError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }

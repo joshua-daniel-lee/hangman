@@ -1,32 +1,69 @@
-# Winter Zoo Art & 6-Part Snowman Construction Guide
+# Art Pipeline, 6-Part Snowman, & 24 Badges Guide
 
-All custom artwork lives in **`public/art/`** and is automatically processed at startup by `src/game/assets/ArtProcessor.ts`!
+All game artwork lives in **`public/art/`** organized into three lowercase subdirectories (`stage/`, `avatars/`, and `badges/`) and is pre-processed offline by **`npm run art:clean`** (`scripts/clean-art.ts`).
 
 ---
 
-## 1. Active Winter Zoo Art Files (`public/art/`)
+## 1. Clean Asset Layout (`public/art/`)
 
-| Role | File Path | Native Size | How Phaser Uses It |
+| Directory | Files | Format & Size | How the Game Uses It |
 |---|---|---|---|
-| **Winter Zoo Backdrop** | `public/art/Background.jpeg` | `2752 × 1536` | Full `16:9` widescreen Winter Zoo backdrop across all 5 Phaser scenes with gentle falling snow particles |
-| **6-Part Snowman** | `public/art/Snowman.jpeg` | `1696 × 2528` | Exterior white background removed via 4-corner flood-fill (preserving interior white snow highlights), then sliced seamlessly into 6 ground-up parts |
-| **Panda Avatar** | `public/art/Panda.jpeg` | `2048 × 2048` | Cutout portrait for `panda` |
-| **Penguin Avatar** | `public/art/Penguin.jpeg` | `2048 × 2048` | Cutout portrait for `penguin` |
-| **Tiger Avatar** | `public/art/Tiger.jpeg` | `2048 × 2048` | Cutout portrait for `tiger` |
-| **Otter Avatar** | `public/art/Otter.jpeg` | `2048 × 2048` | Cutout portrait for `otter` |
-| **Capybara Avatar** | `public/art/Capybara.jpeg` | `2048 × 2048` | Cutout portrait for `capybara` |
-| **Sloth Avatar** | `public/art/Sloth.jpeg` | `2048 × 2048` | Cutout portrait for `sloth` |
-| **Giraffe Avatar** | `public/art/Giraffe.jpeg` | `2048 × 2048` | Cutout portrait for `giraffe` |
-| **Elephant Avatar** | `public/art/Elephant.jpeg` | `2048 × 2048` | Cutout portrait for `elephant` |
-| **Winter Owl Avatar** | `public/art/Owl.jpeg` | `2048 × 2048` | Cutout portrait for `owl` (with built-in SVG/vector fallback if absent) |
+| `public/art/stage/` | `background.webp`, `snowman.webp` | `1920 × 1056` WebP + `540 × 805` lossless alpha WebP | Widescreen Winter Zoo backdrop + pre-cutout Snowman sliced into 6 seamless ground-up parts by `ArtProcessor.ts` |
+| `public/art/avatars/` | `panda.webp`, `penguin.webp`, `tiger.webp`, `otter.webp`, `capybara.webp`, `sloth.webp`, `giraffe.webp`, `elephant.webp`, `owl.webp` | `320 × 320` transparent WebP | Pre-cutout portraits rendered across both HTML medallions and Phaser stage scenes |
+| `public/art/badges/` | `christmas-01-partridge.webp` … `christmas-12-drummers-drumming.webp` + `god-zeus.webp` … `god-dionysus.webp` | `320 × 320` transparent WebP | 24 collectible Game Badges (12 Days of Christmas + 12 Greek Gods) |
 
 ---
 
-## 2. How `Snowman.jpeg` Is Sliced into 6 Seamless Ground-Up Parts
+## 2. Running `npm run art:clean`
 
-Because `Snowman.jpeg` has a closed dark-teal outline (`#0B4650`) on a pure white (`#FFFFFF`) background:
-1. **Corner Flood-Fill Cutout**: `createTransparentCutoutCanvas` starts at the 4 outer borders and removes only exterior white pixels, keeping 100% of the Snowman's interior white snow highlights opaque.
-2. **Ground-Up 6-Part Seam Partition (`classifySnowmanPart`)**: Every opaque pixel is assigned to **one** anatomical part so the Snowman stacks naturally from the snowy ground up with zero seams:
+Whenever you drop new or replacement artwork in:
+- **Full `4 × 3` badge sheets**: Drop `public/art/12daysbadges.jpeg` and/or `public/art/greekbadges.jpeg` (`2400 × 1792`, 4 columns × 3 rows).
+- **Individual replacement badges**: Drop `<badge-slug>.jpeg` or `<badge-slug>.png` directly into `public/art/badges/`.
+- **Stage or Avatar updates**: Drop `Background.jpeg`, `Snowman.jpeg`, or `<Animal>.jpeg` into `public/art/`.
+
+Then run:
+
+```bash
+npm run art:clean
+```
+
+`scripts/clean-art.ts` removes `.DS_Store` files, strips exterior white backgrounds via a 4-border flood-fill (keeping interior whites 100% opaque), centers each cutout at Retina resolution, and writes clean `.webp` assets.
+
+### Canonical 24 Badge Filenames (`public/art/badges/`)
+
+**12 Days of Christmas**
+1. `christmas-01-partridge.webp`
+2. `christmas-02-turtle-doves.webp`
+3. `christmas-03-french-hens.webp`
+4. `christmas-04-calling-birds.webp`
+5. `christmas-05-golden-rings.webp`
+6. `christmas-06-geese-a-laying.webp`
+7. `christmas-07-swans-a-swimming.webp`
+8. `christmas-08-maids-a-milking.webp`
+9. `christmas-09-ladies-dancing.webp`
+10. `christmas-10-lords-a-leaping.webp`
+11. `christmas-11-pipers-piping.webp`
+12. `christmas-12-drummers-drumming.webp`
+
+**12 Greek Gods**
+1. `god-zeus.webp`
+2. `god-hera.webp`
+3. `god-poseidon.webp`
+4. `god-demeter.webp`
+5. `god-athena.webp`
+6. `god-apollo.webp`
+7. `god-artemis.webp`
+8. `god-ares.webp`
+9. `god-aphrodite.webp`
+10. `god-hephaestus.webp`
+11. `god-hermes.webp`
+12. `god-dionysus.webp`
+
+---
+
+## 3. How `snowman.webp` Is Sliced into 6 Seamless Ground-Up Parts
+
+`ArtProcessor.ts` assigns every opaque pixel of `public/art/stage/snowman.webp` to one anatomical part (`1..6`) so the Snowman stacks from the ground up with zero seams:
 
 ```text
 +---------------------------------------------------+  ny = 0.00
@@ -44,14 +81,4 @@ Because `Snowman.jpeg` has a closed dark-teal outline (`#0B4650`) on a pure whit
                 |  [Part 1: Base]   |
                 |  Bottom Snowball  |
                 +-------------------+                  ny = 1.00
-```
-
----
-
-## 3. Optional Custom Background Music
-
-The game synthesizes a cheerful marimba melody automatically via Web Audio! If you ever want to use your own `.mp3` background loop instead, drop it at:
-
-```text
-public/assets/audio/bgm.mp3
 ```

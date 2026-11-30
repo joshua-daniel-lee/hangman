@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddWordDialog } from "@/components/AddWordDialog";
+import { AuthDialog, type AuthDialogMode } from "@/components/AuthDialog";
+import { BadgeUnlockBanner } from "@/components/BadgeUnlockBanner";
 import { ChangeAvatarDialog } from "@/components/ChangeAvatarDialog";
 import {
   MatchLobbyView,
@@ -10,13 +12,17 @@ import {
 import { PhaserGame, type IRefPhaserGame } from "@/components/PhaserGame";
 import { ScoreboardCard } from "@/components/ScoreboardCard";
 import { TopNav } from "@/components/TopNav";
+import { TrophyCaseDialog } from "@/components/TrophyCaseDialog";
 import { gameAudio } from "@/game/audio/GameAudioManager";
 import {
   EventBus,
   type PhaserSceneMode,
   type StageStatePayload,
 } from "@/game/EventBus";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { HouseholdSessionUser } from "@/server/auth";
 import type { AnimalAvatarId } from "@/shared/avatars";
+import type { BadgeMeta } from "@/shared/badges";
 import type {
   DifficultyPlan,
   DifficultyTier,
@@ -26,11 +32,24 @@ import type {
 } from "@/types/domain";
 
 type ScreenState = "start" | "lobby-single" | "lobby-multi" | "match";
+type PendingAuthIntent =
+  | { type: "lobby-single" }
+  | { type: "lobby-multi" }
+  | { type: "add-word" }
+  | { type: "badges" }
+  | null;
 
 export default function HomePage() {
   const phaserRef = useRef<IRefPhaserGame | null>(null);
 
   const [screen, setScreen] = useState<ScreenState>("start");
+  const [authUser, setAuthUser] = useState<HouseholdSessionUser | null>(null);
+  const [supabaseConfigured, setSupabaseConfigured] = useState(false);
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authDialogMode, setAuthDialogMode] =
+    useState<AuthDialogMode>("authenticate");
+  const pendingIntentRef = useRef<PendingAuthIntent>(null);
+
   const [scoreboard, setScoreboard] = useState<Player[]>([]);
   const [activeMatch, setActiveMatch] = useState<MatchView | null>(null);
   const [showTurnHandoff, setShowTurnHandoff] = useState(false);
@@ -45,31 +64,146 @@ export default function HomePage() {
   });
   const [addWordOpen, setAddWordOpen] = useState(false);
   const [changeAvatarOpen, setChangeAvatarOpen] = useState(false);
+  const [trophyCaseOpen, setTrophyCaseOpen] = useState(false);
+  const [trophyCasePlayerId, setTrophyCasePlayerId] = useState<number | null>(
+    null
+  );
+  const [celebrationBanner, setCelebrationBanner] = useState<{
+    badges: BadgeMeta[];
+    playerName: string;
+    playerId: number;
+  } | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
 
-  const refreshScoreboard = useCallback(async () => {
-    const res = await fetch("/api/players");
-    const data = await res.json();
-    if (Array.isArray(data.scoreboard)) {
-      setScoreboard(data.scoreboard);
+  const refreshHouseholdData = useCallback(async () => {
+    const [playersRes, matchRes] = await Promise.all([
+      fetch("/api/players"),
+      fetch("/api/matches"),
+    ]);
+
+    if (playersRes.ok) {
+      const pData = await playersRes.json();
+      if (Array.isArray(pData.scoreboard)) {
+        setScoreboard(pData.scoreboard);
+      }
+    } else if (playersRes.status === 401) {
+      setScoreboard([]);
+    }
+
+    if (matchRes.ok) {
+      const mData = await matchRes.json();
+      if (mData?.match) {
+        setActiveMatch(mData.match);
+      } else {
+        setActiveMatch(null);
+      }
+    } else if (matchRes.status === 401) {
+      setActiveMatch(null);
     }
   }, []);
 
-  useEffect(() => {
-    void refreshScoreboard().catch(() => undefined);
+  const syncAuthSession = useCallback(async (): Promise<HouseholdSessionUser | null> => {
+    try {
+      const res = await fetch("/api/auth/session");
+      if (!res.ok) return null;
+      const data = await res.json();
+      setSupabaseConfigured(Boolean(data.supabaseConfigured));
+      const nextUser: HouseholdSessionUser | null = data.user ?? null;
+      setAuthUser(nextUser);
+      if (nextUser) {
+        await refreshHouseholdData();
+      } else {
+        setScoreboard([]);
+        setActiveMatch(null);
+      }
+      return nextUser;
+    } catch {
+      return null;
+    }
+  }, [refreshHouseholdData]);
 
-    void fetch("/api/matches")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+  useEffect(() => {
+    void syncAuthSession().then(async (user) => {
+      if (!user) return;
+      const res = await fetch("/api/matches").catch(() => null);
+      if (res?.ok) {
+        const data = await res.json();
         if (data?.match) {
           setActiveMatch(data.match);
           setScreen("match");
           setAnnouncement(`Resumed ${data.match.currentPlayer.name}'s turn!`);
         }
-      })
-      .catch(() => undefined);
-  }, [refreshScoreboard]);
+      }
+    });
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      void syncAuthSession();
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [syncAuthSession]);
+
+  const gateWithAuth = useCallback(
+    (intent: PendingAuthIntent, action: () => void) => {
+      if (authUser) {
+        action();
+        return;
+      }
+      pendingIntentRef.current = intent;
+      setAuthDialogMode("authenticate");
+      setAuthDialogOpen(true);
+    },
+    [authUser]
+  );
+
+  const handleAuthComplete = useCallback(
+    async (message: string) => {
+      setAnnouncement(message);
+      const user = await syncAuthSession();
+      if (!user) return;
+
+      const intent = pendingIntentRef.current;
+      pendingIntentRef.current = null;
+      if (intent?.type === "lobby-single") {
+        setScreen("lobby-single");
+      } else if (intent?.type === "lobby-multi") {
+        setScreen("lobby-multi");
+      } else if (intent?.type === "add-word") {
+        setAddWordOpen(true);
+      } else if (intent?.type === "badges") {
+        setTrophyCaseOpen(true);
+      }
+    },
+    [syncAuthSession]
+  );
+
+  const handleSignOut = useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setAuthUser(null);
+    setActiveMatch(null);
+    setScoreboard([]);
+    setShowTurnHandoff(false);
+    setScreen("start");
+    setAnnouncement("Signed out cleanly.");
+  }, []);
+
+  const refreshScoreboard = useCallback(async () => {
+    const res = await fetch("/api/players");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data.scoreboard)) {
+      setScoreboard(data.scoreboard);
+    }
+  }, []);
 
   const handleUpsertPlayer = useCallback(
     async (
@@ -84,6 +218,11 @@ export default function HomePage() {
           body: JSON.stringify(avatar ? { name, avatar } : { name }),
         });
         const data = await res.json();
+        if (res.status === 401) {
+          setAuthDialogMode("authenticate");
+          setAuthDialogOpen(true);
+          return { error: data.error ?? "Please sign in first." };
+        }
         if (!res.ok) {
           return { error: data.error ?? "Could not save Player." };
         }
@@ -178,8 +317,24 @@ export default function HomePage() {
 
         if (updatedRound.status === "won") {
           gameAudio.playRoundWin();
+          const unlocked: BadgeMeta[] = Array.isArray(
+            data.newlyUnlockedBadges
+          )
+            ? data.newlyUnlockedBadges
+            : [];
+          if (unlocked.length > 0) {
+            setCelebrationBanner({
+              badges: unlocked,
+              playerName: activeMatch.currentPlayer.name,
+              playerId: activeMatch.currentPlayer.playerId,
+            });
+          }
+          const badgeNote =
+            unlocked.length > 0
+              ? ` Unlocked ${unlocked.map((b) => b.title).join(" & ")}!`
+              : "";
           setAnnouncement(
-            `Woohoo! ${activeMatch.currentPlayer.name} solved ${updatedRound.revealedWord} for ${updatedRound.pointsEarned} points!`
+            `Woohoo! ${activeMatch.currentPlayer.name} solved ${updatedRound.revealedWord} for ${updatedRound.pointsEarned} points!${badgeNote}`
           );
         } else if (updatedRound.status === "lost") {
           gameAudio.playRoundLoss();
@@ -236,6 +391,40 @@ export default function HomePage() {
     }
   }, [activeMatch, syncMatchSnapshot]);
 
+  const applyCompletedMatchCelebration = useCallback(
+    (data: {
+      match: MatchView;
+      newlyUnlockedBadges?: BadgeMeta[];
+      unlockedWinnerPlayerIds?: number[];
+    }) => {
+      const unlocked = Array.isArray(data.newlyUnlockedBadges)
+        ? data.newlyUnlockedBadges
+        : [];
+      if (unlocked.length === 0) return;
+
+      const unlockedIds = Array.isArray(data.unlockedWinnerPlayerIds)
+        ? data.unlockedWinnerPlayerIds
+        : [];
+      const targetIds =
+        unlockedIds.length > 0 ? unlockedIds : data.match.winnerPlayerIds;
+      const names = data.match.participants
+        .filter((p) => targetIds.includes(p.playerId))
+        .map((p) => p.name);
+      const primaryId =
+        targetIds[0] ?? data.match.currentPlayer.playerId;
+
+      setCelebrationBanner({
+        badges: unlocked,
+        playerName:
+          names.length > 0
+            ? names.join(" & ")
+            : data.match.currentPlayer.name,
+        playerId: primaryId,
+      });
+    },
+    []
+  );
+
   const handleAdvanceNext = useCallback(
     async (difficultyTier?: DifficultyTier) => {
       if (!activeMatch) return;
@@ -260,6 +449,7 @@ export default function HomePage() {
         if (data.match.status === "completed") {
           gameAudio.playMatchWinner();
           setShowTurnHandoff(false);
+          applyCompletedMatchCelebration(data);
           setAnnouncement("Match complete! Check out the final scores!");
         } else if (data.match.mode === "multiplayer") {
           gameAudio.playTurnHandoff();
@@ -275,7 +465,7 @@ export default function HomePage() {
         setIsBusy(false);
       }
     },
-    [activeMatch]
+    [activeMatch, applyCompletedMatchCelebration]
   );
 
   const handleFinishMatch = useCallback(async () => {
@@ -297,27 +487,52 @@ export default function HomePage() {
       }
       setShowTurnHandoff(false);
       gameAudio.playMatchWinner();
+      applyCompletedMatchCelebration(data);
       setAnnouncement("Game over! Viewing final scores and Scoreboard.");
     } finally {
       setIsBusy(false);
     }
-  }, [activeMatch]);
+  }, [activeMatch, applyCompletedMatchCelebration]);
 
   const handleGoHome = useCallback(() => {
     setShowTurnHandoff(false);
     setLastAutoHintLetter(null);
+    setCelebrationBanner(null);
     setScreen("start");
-    void refreshScoreboard();
-  }, [refreshScoreboard]);
+    if (authUser) {
+      void refreshScoreboard();
+    }
+  }, [authUser, refreshScoreboard]);
+
+  const openTrophyCaseForPlayer = useCallback(
+    (targetPlayerId?: number | null) => {
+      gateWithAuth({ type: "badges" }, () => {
+        setTrophyCasePlayerId(
+          targetPlayerId ??
+            activeMatch?.currentPlayer?.playerId ??
+            scoreboard[0]?.id ??
+            null
+        );
+        setTrophyCaseOpen(true);
+      });
+    },
+    [activeMatch?.currentPlayer?.playerId, gateWithAuth, scoreboard]
+  );
 
   useEffect(() => {
     const unsubs = [
-      EventBus.on("start-single-requested", () => setScreen("lobby-single")),
-      EventBus.on("start-multi-requested", () => setScreen("lobby-multi")),
+      EventBus.on("start-single-requested", () =>
+        gateWithAuth({ type: "lobby-single" }, () => setScreen("lobby-single"))
+      ),
+      EventBus.on("start-multi-requested", () =>
+        gateWithAuth({ type: "lobby-multi" }, () => setScreen("lobby-multi"))
+      ),
       EventBus.on("resume-match-requested", () => {
         if (activeMatch) setScreen("match");
       }),
-      EventBus.on("open-add-word-requested", () => setAddWordOpen(true)),
+      EventBus.on("open-add-word-requested", () =>
+        gateWithAuth({ type: "add-word" }, () => setAddWordOpen(true))
+      ),
       EventBus.on("turn-handoff-ready", () => setShowTurnHandoff(false)),
       EventBus.on("letter-guess-requested", ({ letter }) => {
         void handleSubmitLetter(letter);
@@ -347,6 +562,7 @@ export default function HomePage() {
     };
   }, [
     activeMatch,
+    gateWithAuth,
     handleAdvanceNext,
     handleFinishMatch,
     handleGoHome,
@@ -358,6 +574,7 @@ export default function HomePage() {
   const handleAddWord = async (payload: {
     word: string;
     category: string;
+    playerId: number | null;
   }): Promise<string | null> => {
     const res = await fetch("/api/words", {
       method: "POST",
@@ -365,12 +582,26 @@ export default function HomePage() {
       body: JSON.stringify({
         word: payload.word,
         category: payload.category,
-        playerId: activeMatch?.currentPlayer?.playerId ?? null,
+        playerId: payload.playerId,
       }),
     });
     const data = await res.json();
     if (!res.ok) {
       return data.error ?? "Could not save Word.";
+    }
+    if (Array.isArray(data.scoreboard)) {
+      setScoreboard(data.scoreboard);
+    }
+    const unlocked: BadgeMeta[] = Array.isArray(data.newlyUnlockedBadges)
+      ? data.newlyUnlockedBadges
+      : [];
+    if (unlocked.length > 0 && payload.playerId) {
+      const author = scoreboard.find((p) => p.id === payload.playerId);
+      setCelebrationBanner({
+        badges: unlocked,
+        playerName: author?.name ?? data.word.addedByPlayerName ?? "Player",
+        playerId: payload.playerId,
+      });
     }
     gameAudio.playRoundWin();
     setAnnouncement(
@@ -459,15 +690,43 @@ export default function HomePage() {
       <TopNav
         activeMatch={activeMatch}
         isOnStartScreen={screen === "start"}
-        onOpenAddWord={() => setAddWordOpen(true)}
+        authUser={authUser}
+        onOpenBadges={() => openTrophyCaseForPlayer()}
+        onOpenAddWord={() =>
+          gateWithAuth({ type: "add-word" }, () => setAddWordOpen(true))
+        }
         onOpenChangeAvatar={() => setChangeAvatarOpen(true)}
+        onOpenSignIn={() => {
+          pendingIntentRef.current = null;
+          setAuthDialogMode("authenticate");
+          setAuthDialogOpen(true);
+        }}
+        onOpenUpgradeGuest={() => {
+          pendingIntentRef.current = null;
+          setAuthDialogMode("upgrade-guest");
+          setAuthDialogOpen(true);
+        }}
+        onSignOut={() => void handleSignOut()}
         onGoHome={handleGoHome}
       />
 
       <main id="main-content" className="game-arena">
         <div className="container-inner">
+          {celebrationBanner ? (
+            <div style={{ marginBlockEnd: "14px" }}>
+              <BadgeUnlockBanner
+                badges={celebrationBanner.badges}
+                playerName={celebrationBanner.playerName}
+                onOpenTrophyCase={() => {
+                  const pid = celebrationBanner.playerId;
+                  setCelebrationBanner(null);
+                  openTrophyCaseForPlayer(pid);
+                }}
+                onDismiss={() => setCelebrationBanner(null)}
+              />
+            </div>
+          ) : null}
           <div className={arenaShellClass}>
-            {/* Child 0: Accessible Lobby Form when in Lobby mode */}
             {sceneMode === "lobby" ? (
               <MatchLobbyView
                 key={screen}
@@ -486,31 +745,41 @@ export default function HomePage() {
               />
             ) : null}
 
-            {/* Child 1: Continuously mounted 16:9 Widescreen Phaser Stage */}
             <PhaserGame ref={phaserRef} stageState={stageState} />
 
-            {/* Focus-revealed keyboard / VoiceOver companion controls for canvas scenes */}
             <div className="sr-focus-bar" aria-label="Stage Keyboard Controls">
               {sceneMode === "start" ? (
                 <>
                   <button
                     type="button"
                     className="btn-pill btn-teal"
-                    onClick={() => setScreen("lobby-single")}
+                    onClick={() =>
+                      gateWithAuth({ type: "lobby-single" }, () =>
+                        setScreen("lobby-single")
+                      )
+                    }
                   >
                     Single Player
                   </button>
                   <button
                     type="button"
                     className="btn-pill btn-pink"
-                    onClick={() => setScreen("lobby-multi")}
+                    onClick={() =>
+                      gateWithAuth({ type: "lobby-multi" }, () =>
+                        setScreen("lobby-multi")
+                      )
+                    }
                   >
                     Multiplayer (Pass &amp; Play)
                   </button>
                   <button
                     type="button"
                     className="btn-pill btn-outline"
-                    onClick={() => setAddWordOpen(true)}
+                    onClick={() =>
+                      gateWithAuth({ type: "add-word" }, () =>
+                        setAddWordOpen(true)
+                      )
+                    }
                   >
                     Add Word
                   </button>
@@ -687,14 +956,42 @@ export default function HomePage() {
               <ScoreboardCard
                 scoreboard={scoreboard}
                 activePlayerId={featuredScoreboardPlayerId}
+                onOpenPlayerBadges={(pid) => openTrophyCaseForPlayer(pid)}
               />
             ) : null}
           </div>
         </div>
       </main>
 
+      <TrophyCaseDialog
+        open={trophyCaseOpen}
+        players={scoreboard}
+        initialPlayerId={trophyCasePlayerId}
+        onClose={() => setTrophyCaseOpen(false)}
+        onPlayerUpdated={async (updatedPlayer, nextScoreboard) => {
+          setScoreboard(nextScoreboard);
+          if (activeMatch) {
+            await syncMatchSnapshot(activeMatch.id);
+          }
+          setAnnouncement(
+            updatedPlayer.pinnedBadgeId
+              ? `Pinned showcase Badge for ${updatedPlayer.name}!`
+              : `Unpinned showcase Badge for ${updatedPlayer.name}.`
+          );
+        }}
+      />
+
+      <AuthDialog
+        open={authDialogOpen}
+        mode={authDialogMode}
+        supabaseConfigured={supabaseConfigured}
+        onClose={() => setAuthDialogOpen(false)}
+        onAuthComplete={handleAuthComplete}
+      />
+
       <AddWordDialog
         open={addWordOpen}
+        players={scoreboard}
         activePlayer={activePlayerForDialog}
         onClose={() => setAddWordOpen(false)}
         onSubmitWord={handleAddWord}

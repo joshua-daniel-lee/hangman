@@ -7,11 +7,24 @@ export async function initializeDatabase(options?: {
   seedWords?: boolean;
 }): Promise<void> {
   const pool = getPool();
-  const schemaPath = path.join(process.cwd(), "src/server/db/schema.sql");
-  const schemaSql = await fs.readFile(schemaPath, "utf8");
-  await pool.query(schemaSql);
+  const migrationsDir = path.join(process.cwd(), "supabase/migrations");
+  const entries = await fs.readdir(migrationsDir);
+  const includeSeed = options?.seedWords !== false;
 
-  if (options?.seedWords !== false) {
+  const sqlFiles = entries
+    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => includeSeed || !f.includes("_seed_"))
+    .sort((a, b) => a.localeCompare(b));
+
+  for (const file of sqlFiles) {
+    const migrationSql = await fs.readFile(
+      path.join(migrationsDir, file),
+      "utf8"
+    );
+    await pool.query(migrationSql);
+  }
+
+  if (includeSeed) {
     await seedWordBank();
   }
 }

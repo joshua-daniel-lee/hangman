@@ -1,6 +1,6 @@
 # Recipe 1: Auto-Capitalize Player Names & Pick an Animal Avatar
 
-> **Paired Real Code Modules:** `src/server/db/schema.sql` & `src/server/players.ts`
+> **Paired Real Code Modules:** `supabase/migrations/` & `src/server/players.ts`
 
 How PostgreSQL automatically capitalizes every word of your **Player** name using a database trigger and remembers your favorite **Animal Avatar**!
 

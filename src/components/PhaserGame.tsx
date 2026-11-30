@@ -66,7 +66,7 @@ export const PhaserGame = forwardRef<IRefPhaserGame, PhaserGameProps>(
       <div
         ref={containerRef}
         className="phaser-viewport-card"
-        aria-label="Interactive Winter Zoo Snowman Hangman Stage"
+        aria-label="Aella & Meara Build a Snowman Interactive Stage"
       />
     );
   }

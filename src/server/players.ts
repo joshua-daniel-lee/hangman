@@ -1,19 +1,29 @@
 import { isAnimalAvatarId, type AnimalAvatarId } from "@/shared/avatars";
+import { isBadgeId, type BadgeId } from "@/shared/badges";
 import {
   ValidationError,
   validateOptionalAvatar,
   validatePlayerName,
 } from "@/shared/validation";
 import type { Player, RoundView } from "@/types/domain";
+import { DEFAULT_DEV_HOUSEHOLD_ID } from "./auth";
 import { getPool } from "./db/pool";
 import { getActiveRoundForPlayer } from "./rounds";
 
 export { ValidationError, validatePlayerName };
 
+const SELECT_PLAYER_COLUMNS = `
+  SELECT p.id, p.name, p.avatar, p.pinned_badge_id, p.score, p.wins, p.rounds_played, p.created_at,
+         (SELECT COUNT(*)::int FROM player_badges pb WHERE pb.player_id = p.id) AS badge_count
+  FROM players p
+`;
+
 interface PlayerRow {
   id: number;
   name: string;
   avatar: string;
+  pinned_badge_id: string | null;
+  badge_count: number;
   score: number;
   wins: number;
   rounds_played: number;
@@ -24,10 +34,15 @@ function mapPlayerRow(row: PlayerRow): Player {
   const avatar: AnimalAvatarId = isAnimalAvatarId(row.avatar)
     ? row.avatar
     : "panda";
+  const pinnedBadgeId: BadgeId | null = isBadgeId(row.pinned_badge_id)
+    ? row.pinned_badge_id
+    : null;
   return {
     id: row.id,
     name: row.name,
     avatar,
+    pinnedBadgeId,
+    badgeCount: Number(row.badge_count ?? 0),
     score: Number(row.score),
     wins: Number(row.wins),
     roundsPlayed: Number(row.rounds_played),
@@ -38,31 +53,37 @@ function mapPlayerRow(row: PlayerRow): Player {
   };
 }
 
-export async function getPlayerById(id: number): Promise<Player | null> {
+export async function getPlayerById(
+  id: number,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
+): Promise<Player | null> {
   const pool = getPool();
   const res = await pool.query<PlayerRow>(
-    `SELECT id, name, avatar, score, wins, rounds_played, created_at
-     FROM players
-     WHERE id = $1
+    `${SELECT_PLAYER_COLUMNS}
+     WHERE p.id = $1 AND p.user_id = $2
      LIMIT 1`,
-    [id]
+    [id, userId]
   );
   return res.rows.length > 0 ? mapPlayerRow(res.rows[0]) : null;
 }
 
-export async function listScoreboard(): Promise<Player[]> {
+export async function listScoreboard(
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
+): Promise<Player[]> {
   const pool = getPool();
   const result = await pool.query<PlayerRow>(
-    `SELECT id, name, avatar, score, wins, rounds_played, created_at
-     FROM players
-     ORDER BY score DESC, wins DESC, name ASC`
+    `${SELECT_PLAYER_COLUMNS}
+     WHERE p.user_id = $1
+     ORDER BY p.score DESC, p.wins DESC, p.name ASC`,
+    [userId]
   );
   return result.rows.map(mapPlayerRow);
 }
 
 export async function selectOrCreatePlayer(
   rawName: unknown,
-  rawAvatar?: unknown
+  rawAvatar?: unknown,
+  userId: string = DEFAULT_DEV_HOUSEHOLD_ID
 ): Promise<{
   player: Player;
   isNewPlayer: boolean;
@@ -74,64 +95,61 @@ export async function selectOrCreatePlayer(
   const pool = getPool();
 
   const existing = await pool.query<PlayerRow>(
-    `SELECT id, name, avatar, score, wins, rounds_played, created_at
-     FROM players
-     WHERE LOWER(name) = LOWER($1)
+    `${SELECT_PLAYER_COLUMNS}
+     WHERE p.user_id = $1 AND LOWER(p.name) = LOWER($2)
      LIMIT 1`,
-    [name]
+    [userId, name]
   );
 
-  let player: Player;
+  let playerId: number;
   let isNewPlayer = false;
 
   if (existing.rows.length > 0) {
+    playerId = existing.rows[0].id;
     if (requestedAvatar && requestedAvatar !== existing.rows[0].avatar) {
-      const updated = await pool.query<PlayerRow>(
+      await pool.query(
         `UPDATE players
          SET avatar = $1
-         WHERE id = $2
-         RETURNING id, name, avatar, score, wins, rounds_played, created_at`,
-        [requestedAvatar, existing.rows[0].id]
+         WHERE id = $2 AND user_id = $3`,
+        [requestedAvatar, playerId, userId]
       );
-      player = mapPlayerRow(updated.rows[0]);
-    } else {
-      player = mapPlayerRow(existing.rows[0]);
     }
   } else {
     const avatarToSave: AnimalAvatarId = requestedAvatar ?? "panda";
     try {
-      const inserted = await pool.query<PlayerRow>(
-        `INSERT INTO players (name, avatar)
-         VALUES ($1, $2)
-         RETURNING id, name, avatar, score, wins, rounds_played, created_at`,
-        [name, avatarToSave]
+      const inserted = await pool.query<{ id: number }>(
+        `INSERT INTO players (user_id, name, avatar)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        [userId, name, avatarToSave]
       );
-      player = mapPlayerRow(inserted.rows[0]);
+      playerId = inserted.rows[0].id;
       isNewPlayer = true;
     } catch (err: unknown) {
       const pgCode = (err as { code?: string })?.code;
       if (pgCode === "23505") {
-        const retry = await pool.query<PlayerRow>(
-          `SELECT id, name, avatar, score, wins, rounds_played, created_at
+        const retry = await pool.query<{ id: number }>(
+          `SELECT id
            FROM players
-           WHERE LOWER(name) = LOWER($1)
+           WHERE user_id = $1 AND LOWER(name) = LOWER($2)
            LIMIT 1`,
-          [name]
+          [userId, name]
         );
-        player = mapPlayerRow(retry.rows[0]);
+        playerId = retry.rows[0].id;
       } else {
         throw err;
       }
     }
   }
 
-  const [activeRound, scoreboard] = await Promise.all([
-    getActiveRoundForPlayer(player.id),
-    listScoreboard(),
+  const [player, activeRound, scoreboard] = await Promise.all([
+    getPlayerById(playerId, userId),
+    getActiveRoundForPlayer(playerId, userId),
+    listScoreboard(userId),
   ]);
 
   return {
-    player,
+    player: player!,
     isNewPlayer,
     activeRound,
     scoreboard,

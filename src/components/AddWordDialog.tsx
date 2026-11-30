@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   getCandidateWordError,
   getCategoryNameError,
 } from "@/shared/validation";
 import type { Player } from "@/types/domain";
+import { AnimalAvatarIllustration } from "./AnimalAvatarIllustration";
 import { useModalDialog } from "./useModalDialog";
 
 const STARTER_CATEGORIES = [
@@ -15,20 +16,25 @@ const STARTER_CATEGORIES = [
   "Food",
   "School",
   "Ocean",
+  "Winter",
+  "Mythology",
 ];
 
 interface AddWordDialogProps {
   open: boolean;
+  players: Player[];
   activePlayer: Player | null;
   onClose: () => void;
   onSubmitWord: (payload: {
     word: string;
     category: string;
+    playerId: number | null;
   }) => Promise<string | null>;
 }
 
 export function AddWordDialog({
   open,
+  players,
   activePlayer,
   onClose,
   onSubmitWord,
@@ -37,10 +43,26 @@ export function AddWordDialog({
   const categoryInputRef = useRef<HTMLInputElement>(null);
 
   const [wordDraft, setWordDraft] = useState("");
-  const [categoryDraft, setCategoryDraft] = useState("Animals");
+  const [categoryDraft, setCategoryDraft] = useState("Winter");
+  const [selectedPlayerId, setSelectedPlayerId] = useState<number | null>(
+    activePlayer?.id ?? players[0]?.id ?? null
+  );
   const [wordError, setWordError] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (activePlayer) {
+      setSelectedPlayerId(activePlayer.id);
+    } else if (players.length > 0) {
+      setSelectedPlayerId((prev) =>
+        prev && players.some((p) => p.id === prev) ? prev : players[0].id
+      );
+    } else {
+      setSelectedPlayerId(null);
+    }
+  }, [open, activePlayer, players]);
 
   const handleDialogClosed = useCallback(() => {
     setWordError(null);
@@ -58,6 +80,7 @@ export function AddWordDialog({
   const categoryHintId = useId();
   const categoryErrorId = useId();
   const datalistId = useId();
+  const authorRadioName = useId();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -80,6 +103,7 @@ export function AddWordDialog({
       const serverErr = await onSubmitWord({
         word: wordDraft,
         category: categoryDraft,
+        playerId: selectedPlayerId,
       });
       if (serverErr) {
         setWordError(serverErr);
@@ -115,7 +139,7 @@ export function AddWordDialog({
             id={titleId}
             style={{ margin: 0, fontSize: "22px", fontWeight: 600 }}
           >
-            Add a Word to the Word Bank
+            Add a Word to Your Household Word Bank
           </h1>
           <button
             type="button"
@@ -127,12 +151,35 @@ export function AddWordDialog({
         </div>
 
         <p style={{ marginTop: 0, color: "var(--slate)", fontSize: "14px" }}>
-          {activePlayer
-            ? `Adding a new Word as ${activePlayer.name} for future Rounds!`
-            : "Add a new 5 to 10 letter 3rd–5th grade Word for future Rounds!"}
+          Add a 5-to-10-letter 3rd–5th grade Word for future Rounds (and unlock
+          the <strong>Hephaestus</strong> Badge!).
         </p>
 
         <form onSubmit={handleSubmit} noValidate>
+          {players.length > 0 ? (
+            <fieldset className="choice-fieldset">
+              <legend className="choice-legend">
+                Who&apos;s adding this Word?
+              </legend>
+              <div className="difficulty-picker-row">
+                {players.map((p) => (
+                  <label key={p.id} className="difficulty-pill-option">
+                    <input
+                      type="radio"
+                      name={authorRadioName}
+                      value={String(p.id)}
+                      checked={selectedPlayerId === p.id}
+                      className="visually-hidden"
+                      onChange={() => setSelectedPlayerId(p.id)}
+                    />
+                    <AnimalAvatarIllustration avatar={p.avatar} size={22} />
+                    <span>{p.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+
           <div className="form-field">
             <label htmlFor={wordId}>New Word (5–10 Letters) *</label>
             <span id={wordHintId} className="field-hint">
@@ -183,8 +230,8 @@ export function AddWordDialog({
           <div className="form-field">
             <label htmlFor={categoryId}>Category *</label>
             <span id={categoryHintId} className="field-hint">
-              Shown on the Winter Zoo signpost during the Round (for example:
-              Animals, Space, Food).
+              Shown on the signpost during the Round (for example: Winter,
+              Mythology, Animals, Space, Food).
             </span>
             <input
               ref={categoryInputRef}

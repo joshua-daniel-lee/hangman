@@ -1,9 +1,13 @@
 import * as Phaser from "phaser";
-import { ANIMAL_AVATARS, OWL_FALLBACK_SVG_DATA_URI } from "@/shared/avatars";
-import { probeCustomOwlArt } from "@/shared/owlProbe";
+import { ANIMAL_AVATARS } from "@/shared/avatars";
+import { probeBadgeArt } from "@/shared/badgeProbe";
 import {
-  AVATAR_CANVAS_SIZE,
-  createTransparentCutoutCanvas,
+  BADGE_CATALOG,
+  getBadgeFallbackSvgDataUri,
+  type BadgeId,
+} from "@/shared/badges";
+import {
+  rasterizePreCutoutCanvas,
   sliceSnowmanIntoSixPartCanvases,
   SNOWMAN_CANVAS_HEIGHT,
   SNOWMAN_CANVAS_WIDTH,
@@ -33,59 +37,44 @@ interface StageUpdatableScene extends Phaser.Scene {
 }
 
 class BootScene extends Phaser.Scene {
-  private hasCustomOwlArt: boolean;
+  private availableBadgeArt: ReadonlySet<BadgeId>;
 
-  constructor(hasCustomOwlArt: boolean) {
+  constructor(availableBadgeArt: ReadonlySet<BadgeId>) {
     super("BootScene");
-    this.hasCustomOwlArt = hasCustomOwlArt;
+    this.availableBadgeArt = availableBadgeArt;
   }
 
   preload(): void {
-    this.load.image("winter-bg", "/art/Background.jpeg");
-    this.load.image("snowman-raw", "/art/Snowman.jpeg");
+    this.load.image("winter-bg", "/art/stage/background.webp");
+    this.load.image("snowman-cutout", "/art/stage/snowman.webp");
     for (const animal of ANIMAL_AVATARS) {
-      const src =
-        animal.id === "owl" && !this.hasCustomOwlArt
-          ? OWL_FALLBACK_SVG_DATA_URI
-          : animal.artPath;
-      this.load.image(`avatar-raw-${animal.id}`, src);
+      this.load.image(`avatar-${animal.id}`, animal.artPath);
+    }
+    for (const badge of BADGE_CATALOG) {
+      const src = this.availableBadgeArt.has(badge.id)
+        ? badge.artPath
+        : getBadgeFallbackSvgDataUri(badge.id);
+      this.load.image(`badge-${badge.id}`, src);
     }
   }
 
   create(): void {
-    // 1. Convert Snowman.jpeg into 6 transparent ground-up anatomical parts
-    if (this.textures.exists("snowman-raw")) {
-      const rawImg = this.textures
-        .get("snowman-raw")
+    // Slice pre-cutout Snowman into 6 ground-up anatomical parts
+    if (this.textures.exists("snowman-cutout")) {
+      const cutoutImg = this.textures
+        .get("snowman-cutout")
         .getSourceImage() as CanvasImageSource;
-      const cutout = createTransparentCutoutCanvas(
-        rawImg,
+      const cutoutCanvas = rasterizePreCutoutCanvas(
+        cutoutImg,
         SNOWMAN_CANVAS_WIDTH,
         SNOWMAN_CANVAS_HEIGHT
       );
-      const partCanvases = sliceSnowmanIntoSixPartCanvases(cutout);
+      const partCanvases = sliceSnowmanIntoSixPartCanvases(cutoutCanvas);
       partCanvases.forEach((partCanvas, idx) => {
         const key = `snowman-part-${idx + 1}`;
         if (this.textures.exists(key)) this.textures.remove(key);
         this.textures.addCanvas(key, partCanvas);
       });
-    }
-
-    // 2. Convert each Animal.jpeg into a crisp transparent cutout portrait
-    for (const animal of ANIMAL_AVATARS) {
-      const rawKey = `avatar-raw-${animal.id}`;
-      if (!this.textures.exists(rawKey)) continue;
-      const rawImg = this.textures
-        .get(rawKey)
-        .getSourceImage() as CanvasImageSource;
-      const cutout = createTransparentCutoutCanvas(
-        rawImg,
-        AVATAR_CANVAS_SIZE,
-        AVATAR_CANVAS_SIZE
-      );
-      const destKey = `avatar-${animal.id}`;
-      if (this.textures.exists(destKey)) this.textures.remove(destKey);
-      this.textures.addCanvas(destKey, cutout);
     }
 
     EventBus.emit("current-scene-ready", this);
@@ -95,7 +84,15 @@ class BootScene extends Phaser.Scene {
 export async function startHangmanPhaserGame(
   parent: HTMLElement
 ): Promise<Phaser.Game> {
-  const hasCustomOwlArt = await probeCustomOwlArt();
+  const badgeProbeResults = await Promise.all(
+    BADGE_CATALOG.map(async (b) => ({
+      id: b.id,
+      ok: await probeBadgeArt(b.id),
+    }))
+  );
+  const availableBadgeArt = new Set<BadgeId>(
+    badgeProbeResults.filter((r) => r.ok).map((r) => r.id)
+  );
 
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
@@ -108,7 +105,7 @@ export async function startHangmanPhaserGame(
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
     scene: [
-      new BootScene(hasCustomOwlArt),
+      new BootScene(availableBadgeArt),
       new StartScene(),
       new LobbyScene(),
       new TurnHandoffScene(),

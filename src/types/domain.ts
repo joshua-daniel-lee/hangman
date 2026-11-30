@@ -1,4 +1,5 @@
 import type { AnimalAvatarId } from "@/shared/avatars";
+import type { BadgeId } from "@/shared/badges";
 
 export type RoundStatus = "in_progress" | "won" | "lost";
 export type DifficultyTier = 1 | 2 | 3;
@@ -10,10 +11,18 @@ export interface Player {
   id: number;
   name: string;
   avatar: AnimalAvatarId;
+  pinnedBadgeId: BadgeId | null;
+  badgeCount: number;
   score: number;
   wins: number;
   roundsPlayed: number;
   createdAt: string;
+}
+
+export interface PlayerBadgeRecord {
+  badgeId: BadgeId;
+  roundId: number | null;
+  unlockedAt: string;
 }
 
 export interface WordBankEntry {
@@ -58,6 +67,8 @@ export interface MatchParticipantView {
   playerId: number;
   name: string;
   avatar: AnimalAvatarId;
+  pinnedBadgeId: BadgeId | null;
+  badgeCount: number;
   turnOrder: number;
   matchScore: number;
   roundsWon: number;

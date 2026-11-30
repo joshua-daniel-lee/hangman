@@ -8,6 +8,7 @@ import {
   PHASER_UI_FONT,
   prefersReducedMotion,
   renderPhaserAvatar,
+  renderPhaserBadge,
   STAGE_HEIGHT,
   STAGE_WIDTH,
 } from "../character/PhaserAvatarRenderer";
@@ -93,7 +94,13 @@ export class TurnHandoffScene extends Phaser.Scene {
       )
       .setOrigin(0.5, 0.5);
 
-    const avatarNode = renderPhaserAvatar(this, 0, -62, player.avatar, 82);
+    const avatarNode = renderPhaserAvatar(
+      this,
+      player.pinnedBadgeId ? -48 : 0,
+      -62,
+      player.avatar,
+      82
+    );
     if (!prefersReducedMotion()) {
       this.tweens.add({
         targets: avatarNode,
@@ -103,6 +110,17 @@ export class TurnHandoffScene extends Phaser.Scene {
         repeat: -1,
         ease: "Sine.easeInOut",
       });
+    }
+
+    if (player.pinnedBadgeId) {
+      const pinnedNode = renderPhaserBadge(
+        this,
+        74,
+        -62,
+        player.pinnedBadgeId,
+        96
+      );
+      this.contentGroup.add(pinnedNode);
     }
 
     const title = this.add

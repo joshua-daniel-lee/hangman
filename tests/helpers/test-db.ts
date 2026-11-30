@@ -42,7 +42,7 @@ export async function clearTestTables(options?: {
   process.env.DATABASE_URL = TEST_DATABASE_URL;
   const pool = getPool();
   await pool.query(
-    "TRUNCATE TABLE guesses, rounds, match_players, matches, words, players RESTART IDENTITY CASCADE"
+    "TRUNCATE TABLE player_badges, guesses, rounds, match_players, matches, words, players RESTART IDENTITY CASCADE"
   );
   if (options?.seedWords) {
     await initializeDatabase({ seedWords: true });
