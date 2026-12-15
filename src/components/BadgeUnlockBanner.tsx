@@ -20,6 +20,17 @@ export function BadgeUnlockBanner({
 
   return (
     <div className="badge-unlock-banner" role="status">
+      <div className="badge-unlock-confetti" aria-hidden="true">
+        <span className="badge-confetti-piece badge-confetti-piece--1" />
+        <span className="badge-confetti-piece badge-confetti-piece--2" />
+        <span className="badge-confetti-piece badge-confetti-piece--3" />
+        <span className="badge-confetti-piece badge-confetti-piece--4" />
+        <span className="badge-confetti-piece badge-confetti-piece--5" />
+        <span className="badge-confetti-piece badge-confetti-piece--6" />
+        <span className="badge-confetti-piece badge-confetti-piece--7" />
+        <span className="badge-confetti-piece badge-confetti-piece--8" />
+      </div>
+
       <div
         style={{
           display: "flex",

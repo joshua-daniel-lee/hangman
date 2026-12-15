@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddWordDialog } from "@/components/AddWordDialog";
-import { AuthDialog, type AuthDialogMode } from "@/components/AuthDialog";
+import { AuthDialog } from "@/components/AuthDialog";
 import { BadgeUnlockBanner } from "@/components/BadgeUnlockBanner";
 import { ChangeAvatarDialog } from "@/components/ChangeAvatarDialog";
 import {
@@ -13,14 +13,13 @@ import { PhaserGame, type IRefPhaserGame } from "@/components/PhaserGame";
 import { ScoreboardCard } from "@/components/ScoreboardCard";
 import { TopNav } from "@/components/TopNav";
 import { TrophyCaseDialog } from "@/components/TrophyCaseDialog";
+import { useHouseholdAuth } from "@/components/useHouseholdAuth";
 import { gameAudio } from "@/game/audio/GameAudioManager";
 import {
   EventBus,
   type PhaserSceneMode,
   type StageStatePayload,
 } from "@/game/EventBus";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { HouseholdSessionUser } from "@/server/auth";
 import type { AnimalAvatarId } from "@/shared/avatars";
 import type { BadgeMeta } from "@/shared/badges";
 import type {
@@ -32,23 +31,11 @@ import type {
 } from "@/types/domain";
 
 type ScreenState = "start" | "lobby-single" | "lobby-multi" | "match";
-type PendingAuthIntent =
-  | { type: "lobby-single" }
-  | { type: "lobby-multi" }
-  | { type: "add-word" }
-  | { type: "badges" }
-  | null;
 
 export default function HomePage() {
   const phaserRef = useRef<IRefPhaserGame | null>(null);
 
   const [screen, setScreen] = useState<ScreenState>("start");
-  const [authUser, setAuthUser] = useState<HouseholdSessionUser | null>(null);
-  const [supabaseConfigured, setSupabaseConfigured] = useState(false);
-  const [authDialogOpen, setAuthDialogOpen] = useState(false);
-  const [authDialogMode, setAuthDialogMode] =
-    useState<AuthDialogMode>("authenticate");
-  const pendingIntentRef = useRef<PendingAuthIntent>(null);
 
   const [scoreboard, setScoreboard] = useState<Player[]>([]);
   const [activeMatch, setActiveMatch] = useState<MatchView | null>(null);
@@ -103,98 +90,47 @@ export default function HomePage() {
     }
   }, []);
 
-  const syncAuthSession = useCallback(async (): Promise<HouseholdSessionUser | null> => {
-    try {
-      const res = await fetch("/api/auth/session");
-      if (!res.ok) return null;
-      const data = await res.json();
-      setSupabaseConfigured(Boolean(data.supabaseConfigured));
-      const nextUser: HouseholdSessionUser | null = data.user ?? null;
-      setAuthUser(nextUser);
-      if (nextUser) {
-        await refreshHouseholdData();
-      } else {
-        setScoreboard([]);
-        setActiveMatch(null);
-      }
-      return nextUser;
-    } catch {
-      return null;
-    }
-  }, [refreshHouseholdData]);
-
-  useEffect(() => {
-    void syncAuthSession().then(async (user) => {
-      if (!user) return;
-      const res = await fetch("/api/matches").catch(() => null);
-      if (res?.ok) {
-        const data = await res.json();
-        if (data?.match) {
-          setActiveMatch(data.match);
-          setScreen("match");
-          setAnnouncement(`Resumed ${data.match.currentPlayer.name}'s turn!`);
-        }
-      }
-    });
-
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      void syncAuthSession();
-    });
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [syncAuthSession]);
-
-  const gateWithAuth = useCallback(
-    (intent: PendingAuthIntent, action: () => void) => {
-      if (authUser) {
-        action();
-        return;
-      }
-      pendingIntentRef.current = intent;
-      setAuthDialogMode("authenticate");
-      setAuthDialogOpen(true);
+  const {
+    authUser,
+    supabaseConfigured,
+    authDialogOpen,
+    authDialogMode,
+    gateWithAuth,
+    openAuthDialog,
+    closeAuthDialog,
+    handleAuthComplete,
+    handleSignOut,
+  } = useHouseholdAuth({
+    onAuthenticated: refreshHouseholdData,
+    onClearSessionData: () => {
+      setScoreboard([]);
+      setActiveMatch(null);
     },
-    [authUser]
-  );
-
-  const handleAuthComplete = useCallback(
-    async (message: string) => {
-      setAnnouncement(message);
-      const user = await syncAuthSession();
-      if (!user) return;
-
-      const intent = pendingIntentRef.current;
-      pendingIntentRef.current = null;
-      if (intent?.type === "lobby-single") {
+    onInitialMatchFound: (match) => {
+      setActiveMatch(match);
+      setScreen("match");
+      setAnnouncement(`Resumed ${match.currentPlayer.name}'s turn!`);
+    },
+    onFulfillIntent: (intent) => {
+      if (intent.type === "lobby-single") {
         setScreen("lobby-single");
-      } else if (intent?.type === "lobby-multi") {
+      } else if (intent.type === "lobby-multi") {
         setScreen("lobby-multi");
-      } else if (intent?.type === "add-word") {
+      } else if (intent.type === "add-word") {
         setAddWordOpen(true);
-      } else if (intent?.type === "badges") {
+      } else if (intent.type === "badges") {
         setTrophyCaseOpen(true);
       }
     },
-    [syncAuthSession]
-  );
-
-  const handleSignOut = useCallback(async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
-    setAuthUser(null);
-    setActiveMatch(null);
-    setScoreboard([]);
-    setShowTurnHandoff(false);
-    setScreen("start");
-    setAnnouncement("Signed out cleanly.");
-  }, []);
+    onSignedOut: () => {
+      setActiveMatch(null);
+      setScoreboard([]);
+      setShowTurnHandoff(false);
+      setScreen("start");
+      setAnnouncement("Signed out cleanly.");
+    },
+    onAnnounce: setAnnouncement,
+  });
 
   const refreshScoreboard = useCallback(async () => {
     const res = await fetch("/api/players");
@@ -219,8 +155,7 @@ export default function HomePage() {
         });
         const data = await res.json();
         if (res.status === 401) {
-          setAuthDialogMode("authenticate");
-          setAuthDialogOpen(true);
+          openAuthDialog("authenticate");
           return { error: data.error ?? "Please sign in first." };
         }
         if (!res.ok) {
@@ -323,6 +258,7 @@ export default function HomePage() {
             ? data.newlyUnlockedBadges
             : [];
           if (unlocked.length > 0) {
+            gameAudio.playBadgeUnlock();
             setCelebrationBanner({
               badges: unlocked,
               playerName: activeMatch.currentPlayer.name,
@@ -401,6 +337,8 @@ export default function HomePage() {
         ? data.newlyUnlockedBadges
         : [];
       if (unlocked.length === 0) return;
+
+      gameAudio.playBadgeUnlock();
 
       const unlockedIds = Array.isArray(data.unlockedWinnerPlayerIds)
         ? data.unlockedWinnerPlayerIds
@@ -596,6 +534,7 @@ export default function HomePage() {
       ? data.newlyUnlockedBadges
       : [];
     if (unlocked.length > 0 && payload.playerId) {
+      gameAudio.playBadgeUnlock();
       const author = scoreboard.find((p) => p.id === payload.playerId);
       setCelebrationBanner({
         badges: unlocked,
@@ -696,16 +635,8 @@ export default function HomePage() {
           gateWithAuth({ type: "add-word" }, () => setAddWordOpen(true))
         }
         onOpenChangeAvatar={() => setChangeAvatarOpen(true)}
-        onOpenSignIn={() => {
-          pendingIntentRef.current = null;
-          setAuthDialogMode("authenticate");
-          setAuthDialogOpen(true);
-        }}
-        onOpenUpgradeGuest={() => {
-          pendingIntentRef.current = null;
-          setAuthDialogMode("upgrade-guest");
-          setAuthDialogOpen(true);
-        }}
+        onOpenSignIn={() => openAuthDialog("authenticate")}
+        onOpenUpgradeGuest={() => openAuthDialog("upgrade-guest")}
         onSignOut={() => void handleSignOut()}
         onGoHome={handleGoHome}
       />
@@ -985,7 +916,7 @@ export default function HomePage() {
         open={authDialogOpen}
         mode={authDialogMode}
         supabaseConfigured={supabaseConfigured}
-        onClose={() => setAuthDialogOpen(false)}
+        onClose={closeAuthDialog}
         onAuthComplete={handleAuthComplete}
       />
 

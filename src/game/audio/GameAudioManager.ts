@@ -348,6 +348,24 @@ class GameAudioEngine {
       });
     });
   }
+
+  playBadgeUnlock(): void {
+    this.unlockAndStartMusic();
+    if (this.sfxMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Bright ascending sparkle/chime arpeggio distinct from playRoundWin
+    const sparkle = [659.25, 783.99, 987.77, 1318.51, 1567.98];
+    sparkle.forEach((freq, idx) => {
+      this.playTone(ctx, {
+        freq,
+        startOffset: idx * 0.065,
+        duration: idx === sparkle.length - 1 ? 0.42 : 0.16,
+        gain: 0.095,
+        type: "sine",
+      });
+    });
+  }
 }
 
 export const gameAudio = new GameAudioEngine();

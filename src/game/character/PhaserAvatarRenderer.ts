@@ -8,7 +8,7 @@ export const PHASER_UI_FONT =
   '"Euclid Circular A", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
 export const PHASER_HAND_FONT =
-  '"Caveat", "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive';
+  '"Caveat", "Bradley Hand", "Segoe Print", cursive';
 
 export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;

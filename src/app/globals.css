@@ -31,8 +31,7 @@
   /* Typography */
   --font-sans: "Euclid Circular A", "Plus Jakarta Sans", -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-hand: "Caveat", "Bradley Hand", "Segoe Print", "Comic Sans MS",
-    cursive;
+  --font-hand: "Caveat", "Bradley Hand", "Segoe Print", cursive;
 
   /* Shapes */
   --rounded-md: 12px;
@@ -857,6 +856,8 @@ dialog::backdrop {
 }
 
 .badge-unlock-banner {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -867,4 +868,123 @@ dialog::backdrop {
   border: 2.5px solid var(--brand-pink);
   background: linear-gradient(90deg, #fff0f6 0%, #ffffff 50%, #d9f7fa 100%);
   box-shadow: var(--shadow-stage);
+}
+
+.badge-unlock-banner > :not(.badge-unlock-confetti) {
+  position: relative;
+  z-index: 1;
+}
+
+.badge-unlock-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.badge-confetti-piece {
+  position: absolute;
+  --confetti-rot: 0deg;
+  border-radius: 9999px;
+  opacity: 0.85;
+  transform: rotate(var(--confetti-rot));
+  animation: badge-confetti-float 2.8s ease-in-out infinite;
+}
+
+.badge-confetti-piece--1 {
+  top: 12%;
+  left: 4%;
+  width: 9px;
+  height: 9px;
+  background: var(--brand-pink);
+  animation-delay: 0s;
+}
+
+.badge-confetti-piece--2 {
+  top: 68%;
+  left: 11%;
+  width: 11px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--brand-teal-bright);
+  animation-delay: 0.35s;
+}
+
+.badge-confetti-piece--3 {
+  top: 16%;
+  left: 26%;
+  width: 8px;
+  height: 8px;
+  background: var(--brand-teal);
+  --confetti-rot: 45deg;
+  border-radius: 2px;
+  animation-delay: 0.7s;
+}
+
+.badge-confetti-piece--4 {
+  bottom: 14%;
+  left: 42%;
+  width: 9px;
+  height: 9px;
+  background: var(--canvas);
+  border: 1.5px solid var(--brand-teal-bright);
+  animation-delay: 1.05s;
+}
+
+.badge-confetti-piece--5 {
+  top: 14%;
+  right: 34%;
+  width: 10px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--brand-pink);
+  animation-delay: 0.5s;
+}
+
+.badge-confetti-piece--6 {
+  bottom: 18%;
+  right: 22%;
+  width: 9px;
+  height: 9px;
+  background: var(--brand-teal-bright);
+  animation-delay: 0.9s;
+}
+
+.badge-confetti-piece--7 {
+  top: 18%;
+  right: 10%;
+  width: 8px;
+  height: 8px;
+  background: var(--brand-teal);
+  border-radius: 2px;
+  animation-delay: 1.25s;
+}
+
+.badge-confetti-piece--8 {
+  bottom: 16%;
+  right: 4%;
+  width: 9px;
+  height: 9px;
+  background: var(--canvas);
+  border: 1.5px solid var(--brand-pink);
+  animation-delay: 0.2s;
+}
+
+@keyframes badge-confetti-float {
+  0%,
+  100% {
+    transform: translateY(0) scale(0.95) rotate(var(--confetti-rot));
+    opacity: 0.65;
+  }
+  50% {
+    transform: translateY(-6px) scale(1.18) rotate(calc(var(--confetti-rot) + 18deg));
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-confetti-piece {
+    animation: none;
+    opacity: 0.75;
+  }
 }

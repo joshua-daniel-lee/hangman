@@ -24,7 +24,8 @@ export async function initializeDatabase(options?: {
     await pool.query(migrationSql);
   }
 
-  if (includeSeed) {
+  const ranSeedMigration = sqlFiles.some((f) => f.includes("_seed_"));
+  if (includeSeed && !ranSeedMigration) {
     await seedWordBank();
   }
 }

@@ -7,6 +7,9 @@ import { useTablistNavigation } from "./useTablistNavigation";
 
 export type AuthDialogMode = "authenticate" | "upgrade-guest";
 type AuthTabId = "signin" | "signup" | "magic";
+type SupabaseBrowserClient = NonNullable<
+  ReturnType<typeof getSupabaseBrowserClient>
+>;
 
 const AUTH_TABS: ReadonlyArray<{ id: AuthTabId; label: string }> = [
   { id: "signin", label: "Sign In" },
@@ -62,30 +65,9 @@ export function AuthDialog({
   const titleId = useId();
   const tabIdPrefix = useId();
 
-  const handlePlayAsGuest = async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setErrorText(CLOUD_SETUP_MESSAGE);
-      return;
-    }
-
-    setIsBusy(true);
-    setErrorText(null);
-    try {
-      const { error } = await supabase.auth.signInAnonymously();
-      if (error) {
-        setErrorText(error.message);
-        return;
-      }
-      await onAuthComplete("Started Guest session! Have fun building Snowmen!");
-      dialogRef.current?.close("guest");
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const handleSignInSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const runAuthAction = async (
+    action: (supabase: SupabaseBrowserClient) => Promise<void>
+  ) => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       setErrorText(CLOUD_SETUP_MESSAGE);
@@ -96,6 +78,33 @@ export function AuthDialog({
     setErrorText(null);
     setStatusMessage(null);
     try {
+      await action(supabase);
+    } catch (err) {
+      setErrorText(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handlePlayAsGuest = async () => {
+    await runAuthAction(async (supabase) => {
+      const { error } = await supabase.auth.signInAnonymously();
+      if (error) {
+        setErrorText(error.message);
+        return;
+      }
+      await onAuthComplete("Started Guest session! Have fun building Snowmen!");
+      dialogRef.current?.close("guest");
+    });
+  };
+
+  const handleSignInSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runAuthAction(async (supabase) => {
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -107,23 +116,12 @@ export function AuthDialog({
       setPassword("");
       await onAuthComplete("Signed in to your Household account!");
       dialogRef.current?.close("signin");
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   const handleSignUpSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setErrorText(CLOUD_SETUP_MESSAGE);
-      return;
-    }
-
-    setIsBusy(true);
-    setErrorText(null);
-    setStatusMessage(null);
-    try {
+    await runAuthAction(async (supabase) => {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -144,23 +142,12 @@ export function AuthDialog({
           "Check your email inbox for the confirmation link to activate your Household account!"
         );
       }
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   const handleMagicLinkSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setErrorText(CLOUD_SETUP_MESSAGE);
-      return;
-    }
-
-    setIsBusy(true);
-    setErrorText(null);
-    setStatusMessage(null);
-    try {
+    await runAuthAction(async (supabase) => {
       const { error } = await supabase.auth.signInWithOtp({
         email: email.trim(),
         options: {
@@ -174,25 +161,14 @@ export function AuthDialog({
       setStatusMessage(
         "Magic Sign-In Link sent! Tap the link in your email to jump right in."
       );
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   const handleUpgradeGuestSubmit = async (
     e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault();
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setErrorText(CLOUD_SETUP_MESSAGE);
-      return;
-    }
-
-    setIsBusy(true);
-    setErrorText(null);
-    setStatusMessage(null);
-    try {
+    await runAuthAction(async (supabase) => {
       const { data, error } = await supabase.auth.updateUser(
         {
           email: email.trim(),
@@ -220,9 +196,7 @@ export function AuthDialog({
         );
         dialogRef.current?.close("upgraded");
       }
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   return (
@@ -271,73 +245,26 @@ export function AuthDialog({
               Players, Scores, Badges, and custom Words across devices!
             </p>
 
-            <div className="form-field">
-              <label htmlFor="auth-upgrade-email">Email Address *</label>
-              <input
-                id="auth-upgrade-email"
-                name="email"
-                type="email"
-                autoFocus
-                required
-                spellCheck={false}
-                autoComplete="username"
-                enterKeyHint="next"
-                className="text-input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
+            <EmailPasswordFields
+              idPrefix="auth-upgrade"
+              email={email}
+              onEmailChange={setEmail}
+              password={password}
+              onPasswordChange={setPassword}
+              showPassword={showPassword}
+              onToggleShowPassword={() => setShowPassword((prev) => !prev)}
+              passwordLabel="New Password *"
+              passwordName="new-password"
+              passwordAutoComplete="new-password"
+              passwordMinLength={6}
+              passwordHint="At least 6 characters."
+              emailAutoFocus
+            />
 
-            <div className="form-field">
-              <label htmlFor="auth-upgrade-password">New Password *</label>
-              <span id="auth-upgrade-pwd-hint" className="field-hint">
-                At least 6 characters.
-              </span>
-              <div className="password-input-row">
-                <input
-                  id="auth-upgrade-password"
-                  name="new-password"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  enterKeyHint="done"
-                  aria-describedby="auth-upgrade-pwd-hint"
-                  className="text-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn-pill btn-outline"
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
-              </div>
-            </div>
-
-            {errorText ? (
-              <div className="field-error visible" role="alert">
-                ⚠️ {errorText}
-              </div>
-            ) : null}
-
-            {statusMessage ? (
-              <div
-                className="badge-pill badge-teal"
-                role="status"
-                style={{
-                  display: "block",
-                  borderRadius: "var(--rounded-md)",
-                  padding: "10px 14px",
-                  marginBlockStart: "12px",
-                }}
-              >
-                ✨ {statusMessage}
-              </div>
-            ) : null}
+            <AuthFeedbackBanner
+              errorText={errorText}
+              statusMessage={statusMessage}
+            />
 
             <div
               style={{
@@ -430,45 +357,20 @@ export function AuthDialog({
               >
                 <div>
                   <form onSubmit={handleSignInSubmit}>
-                    <div className="form-field">
-                      <label htmlFor="auth-signin-email">Email Address *</label>
-                      <input
-                        id="auth-signin-email"
-                        name="email"
-                        type="email"
-                        required
-                        spellCheck={false}
-                        autoComplete="username"
-                        enterKeyHint="next"
-                        className="text-input"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                    </div>
-                    <div className="form-field">
-                      <label htmlFor="auth-signin-password">Password *</label>
-                      <div className="password-input-row">
-                        <input
-                          id="auth-signin-password"
-                          name="password"
-                          type={showPassword ? "text" : "password"}
-                          required
-                          autoComplete="current-password"
-                          enterKeyHint="done"
-                          className="text-input"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="btn-pill btn-outline"
-                          aria-pressed={showPassword}
-                          onClick={() => setShowPassword((prev) => !prev)}
-                        >
-                          {showPassword ? "Hide" : "Show"}
-                        </button>
-                      </div>
-                    </div>
+                    <EmailPasswordFields
+                      idPrefix="auth-signin"
+                      email={email}
+                      onEmailChange={setEmail}
+                      password={password}
+                      onPasswordChange={setPassword}
+                      showPassword={showPassword}
+                      onToggleShowPassword={() =>
+                        setShowPassword((prev) => !prev)
+                      }
+                      passwordLabel="Password *"
+                      passwordName="password"
+                      passwordAutoComplete="current-password"
+                    />
                     <button
                       type="submit"
                       className="btn-pill btn-pink"
@@ -493,53 +395,22 @@ export function AuthDialog({
               >
                 <div>
                   <form onSubmit={handleSignUpSubmit}>
-                    <div className="form-field">
-                      <label htmlFor="auth-signup-email">Email Address *</label>
-                      <input
-                        id="auth-signup-email"
-                        name="email"
-                        type="email"
-                        required
-                        spellCheck={false}
-                        autoComplete="username"
-                        enterKeyHint="next"
-                        className="text-input"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                    </div>
-                    <div className="form-field">
-                      <label htmlFor="auth-signup-password">
-                        Create Password *
-                      </label>
-                      <span id="auth-signup-pwd-hint" className="field-hint">
-                        At least 6 characters. One Household login manages all
-                        of your family&apos;s Players!
-                      </span>
-                      <div className="password-input-row">
-                        <input
-                          id="auth-signup-password"
-                          name="new-password"
-                          type={showPassword ? "text" : "password"}
-                          required
-                          minLength={6}
-                          autoComplete="new-password"
-                          enterKeyHint="done"
-                          aria-describedby="auth-signup-pwd-hint"
-                          className="text-input"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="btn-pill btn-outline"
-                          aria-pressed={showPassword}
-                          onClick={() => setShowPassword((prev) => !prev)}
-                        >
-                          {showPassword ? "Hide" : "Show"}
-                        </button>
-                      </div>
-                    </div>
+                    <EmailPasswordFields
+                      idPrefix="auth-signup"
+                      email={email}
+                      onEmailChange={setEmail}
+                      password={password}
+                      onPasswordChange={setPassword}
+                      showPassword={showPassword}
+                      onToggleShowPassword={() =>
+                        setShowPassword((prev) => !prev)
+                      }
+                      passwordLabel="Create Password *"
+                      passwordName="new-password"
+                      passwordAutoComplete="new-password"
+                      passwordMinLength={6}
+                      passwordHint="At least 6 characters. One Household login manages all of your family's Players!"
+                    />
                     <button
                       type="submit"
                       className="btn-pill btn-pink"
@@ -597,33 +468,148 @@ export function AuthDialog({
               </div>
             </div>
 
-            {errorText ? (
-              <div
-                className="field-error visible"
-                role="alert"
-                style={{ marginBlockStart: "12px" }}
-              >
-                ⚠️ {errorText}
-              </div>
-            ) : null}
-
-            {statusMessage ? (
-              <div
-                className="badge-pill badge-teal"
-                role="status"
-                style={{
-                  display: "block",
-                  borderRadius: "var(--rounded-md)",
-                  padding: "10px 14px",
-                  marginBlockStart: "12px",
-                }}
-              >
-                ✨ {statusMessage}
-              </div>
-            ) : null}
+            <AuthFeedbackBanner
+              errorText={errorText}
+              statusMessage={statusMessage}
+              errorMarginBlockStart="12px"
+            />
           </>
         )}
       </div>
     </dialog>
+  );
+}
+
+interface AuthFeedbackBannerProps {
+  errorText: string | null;
+  statusMessage: string | null;
+  errorMarginBlockStart?: string;
+}
+
+function AuthFeedbackBanner({
+  errorText,
+  statusMessage,
+  errorMarginBlockStart,
+}: AuthFeedbackBannerProps) {
+  return (
+    <>
+      {errorText ? (
+        <div
+          className="field-error visible"
+          role="alert"
+          style={
+            errorMarginBlockStart
+              ? { marginBlockStart: errorMarginBlockStart }
+              : undefined
+          }
+        >
+          ⚠️ {errorText}
+        </div>
+      ) : null}
+
+      {statusMessage ? (
+        <div
+          className="badge-pill badge-teal"
+          role="status"
+          style={{
+            display: "block",
+            borderRadius: "var(--rounded-md)",
+            padding: "10px 14px",
+            marginBlockStart: "12px",
+          }}
+        >
+          ✨ {statusMessage}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+interface EmailPasswordFieldsProps {
+  idPrefix: string;
+  email: string;
+  onEmailChange: (value: string) => void;
+  password: string;
+  onPasswordChange: (value: string) => void;
+  showPassword: boolean;
+  onToggleShowPassword: () => void;
+  passwordLabel: string;
+  passwordName: "password" | "new-password";
+  passwordAutoComplete: "current-password" | "new-password";
+  passwordMinLength?: number;
+  passwordHint?: string;
+  emailAutoFocus?: boolean;
+}
+
+function EmailPasswordFields({
+  idPrefix,
+  email,
+  onEmailChange,
+  password,
+  onPasswordChange,
+  showPassword,
+  onToggleShowPassword,
+  passwordLabel,
+  passwordName,
+  passwordAutoComplete,
+  passwordMinLength,
+  passwordHint,
+  emailAutoFocus,
+}: EmailPasswordFieldsProps) {
+  const emailId = `${idPrefix}-email`;
+  const passwordId = `${idPrefix}-password`;
+  const hintId = `${idPrefix}-pwd-hint`;
+
+  return (
+    <>
+      <div className="form-field">
+        <label htmlFor={emailId}>Email Address *</label>
+        <input
+          id={emailId}
+          name="email"
+          type="email"
+          autoFocus={emailAutoFocus}
+          required
+          spellCheck={false}
+          autoComplete="username"
+          enterKeyHint="next"
+          className="text-input"
+          value={email}
+          onChange={(e) => onEmailChange(e.target.value)}
+        />
+      </div>
+
+      <div className="form-field">
+        <label htmlFor={passwordId}>{passwordLabel}</label>
+        {passwordHint ? (
+          <span id={hintId} className="field-hint">
+            {passwordHint}
+          </span>
+        ) : null}
+        <div className="password-input-row">
+          <input
+            id={passwordId}
+            name={passwordName}
+            type={showPassword ? "text" : "password"}
+            required
+            minLength={passwordMinLength}
+            autoComplete={passwordAutoComplete}
+            enterKeyHint="done"
+            aria-describedby={passwordHint ? hintId : undefined}
+            className="text-input"
+            value={password}
+            onChange={(e) => onPasswordChange(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn-pill btn-outline"
+            aria-pressed={showPassword}
+            onClick={onToggleShowPassword}
+          >
+            {showPassword ? "Hide" : "Show"}
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
